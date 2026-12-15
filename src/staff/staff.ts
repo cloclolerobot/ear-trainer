@@ -22,7 +22,7 @@ const CLEF_X = 8;
 const COLUMN_X = [165, 285];
 const COLUMN_SPLIT = 225;
 const PAD_TOP = 40;
-const PAD_BOTTOM = 20;
+const PAD_BOTTOM = 46;
 const GLYPH_SCALE = S / glyphs.STAFF_SPACE_UNITS;
 const NOTEHEAD_W = 425 * GLYPH_SCALE;
 
