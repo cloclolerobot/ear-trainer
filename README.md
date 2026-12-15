@@ -8,11 +8,15 @@ Live: https://cloclolerobot.github.io/ear-trainer/
 
 ## How it works
 
-- **Settings**: range (lowest and highest note), level (preset interval sets or
+- **Settings**: range, set by placing the lowest and highest note on a staff
+  (same gesture as answering; never a typed or listed note name), level (preset interval sets or
   a custom selection among the 12 intervals up to the octave), direction
   (ascending, descending, both), number of questions (10, 20, unlimited).
-- **Question**: the app plays La 440, then the two notes. Buttons replay
-  everything, only the La, or only the two notes.
+- **Question**: the app plays a reference A, then the two notes. The reference
+  is the A (440 Hz × 2^k) nearest to the first note; on a tie (first note a
+  tritone from two A's, i.e. D♯/E♭) the A above is used. Buttons replay
+  everything, the A (labelled with its frequency, e.g. "La 220"), the 1st note,
+  the 2nd note, or both notes.
 - **Answer**: touch the left half of the staff for note 1, the right half for
   note 2; slide the finger to adjust (a ghost note and its name follow the
   finger), lift to place. Accidental buttons (♭ ♮ ♯) apply to the selected note.
@@ -20,7 +24,12 @@ Live: https://cloclolerobot.github.io/ear-trainer/
   spelling such as Sol♭ for Fa♯ is accepted, since the ear cannot tell them
   apart). Wrong notes are shown in red with the right one in blue, and the
   correct notes are played again.
-- Settings and simple per-interval stats are kept in `localStorage`.
+- Settings (range stored as spelled pitches like "C4", "F#3") and simple
+  per-interval stats are kept in `localStorage`.
+- Installable (PWA): web manifest, icons, `display: standalone`, and a service
+  worker (`public/sw.js`) that caches the app shell for offline use. Pages are
+  network-first, so new deploys are picked up when online. On Android Chrome:
+  menu ⋮ → "Ajouter à l'écran d'accueil" / "Installer l'application".
 
 French octave numbering is used in the UI (Do3 = middle C, La3 = 440 Hz);
 the code uses scientific numbering (C4 = middle C, A4 = 440 Hz).
@@ -34,9 +43,12 @@ the code uses scientific numbering (C4 = middle C, A4 = 440 Hz).
   equal temperament).
 - `src/staff/`: custom SVG treble staff with tap/drag-to-place notes. Glyphs
   (clef, notehead, accidentals) come from the Bravura font (SIL OFL 1.1).
-- `src/ui/`: screens in plain TypeScript (settings, session, summary).
+- `src/ui/`: screens in plain TypeScript (settings, session, summary) and
+  `notePicker.ts`, the staff + accidental bar used wherever a note is chosen.
 - `scripts/screenshots.mjs`: drives the app in headless Chromium at a phone
-  viewport (390×844) and saves screenshots.
+  viewport (390×844), answers questions, tests the range errors and an
+  offline reload, and saves screenshots. `scripts/make-icons.mjs` renders the
+  PWA icons.
 
 ## Development
 

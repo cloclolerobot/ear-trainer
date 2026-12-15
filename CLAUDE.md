@@ -8,6 +8,13 @@ Decisions:
 - Music logic in `src/music/` is pure and unit tested; keep DOM/audio out of it.
 - Custom SVG staff (not VexFlow) for easy tap/drag placement; Bravura glyph
   outlines (OFL) in `src/staff/glyphs.ts`.
+- Notes are always chosen on a staff (`src/ui/notePicker.ts`), never from a
+  written note name (owner's request): this includes the session range.
+- Reference A = nearest A to the first note; tie (tritone) -> the A above.
+- No sound when placing a note in answer mode (on purpose).
+- One direction setting for all intervals, also in custom mode.
+- PWA: hand-written `public/sw.js` (no plugin), relative paths so it works
+  under the Pages base path. Bump `CACHE` in it if non-hashed files change.
 - Answers are judged by pitch: enharmonic spellings are accepted.
 - Generated second notes avoid E#/B#/Cb/Fb spellings.
 - UI uses French octave numbers (Do3 = middle C); code uses scientific (C4).

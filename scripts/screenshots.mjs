@@ -8,6 +8,7 @@ const ctx = await browser.newContext({ ...devices['Pixel 7'], viewport: { width:
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
+page.on('requestfailed', (r) => errors.push('request failed: ' + r.url()));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 const shot = (name) => page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
 
@@ -17,6 +18,7 @@ const parse = (s) => { const m = /^([A-G])([#b]?)(-?\d+)$/.exec(s); return { d: 
 /** Press on the staff at a column and diatonic position (viewBox geometry from staff.ts). */
 async function press(column, d) {
   const svg = page.locator('svg.staff');
+  await svg.scrollIntoViewIfNeeded();
   const box = await svg.boundingBox();
   const [, , w, h] = (await svg.getAttribute('viewBox')).split(' ').map(Number);
   const top = Number(await svg.getAttribute('data-top'));
@@ -29,17 +31,34 @@ async function place(column, note) {
   const { d, acc } = parse(note);
   await press(column, d);
   await page.mouse.up();
-  if (acc) await page.getByRole('button', { name: acc === '#' ? 'Dièse' : 'Bémol' }).tap();
+  // A re-placed note keeps its accidental: always set it explicitly.
+  await page.getByRole('button', { name: acc === '#' ? 'Dièse' : acc === 'b' ? 'Bémol' : 'Bécarre' }).tap();
 }
 
 await page.goto(base + '?e2e');
 await shot('1-settings');
-await page.getByRole('button', { name: 'Personnalisé…' }).tap();
-await shot('2-settings-custom');
+const info = () => page.locator('.range-info').textContent();
+// Range on the staff: too narrow for fifths/octaves -> French error, then fix it.
+await page.getByRole('button', { name: 'Quinte juste et octave' }).tap();
+await place(0, 'C4');
+await place(1, 'F4');
+console.log('range', await info(), '| error:', await page.getByRole('alert').textContent());
+await shot('2-range-too-narrow');
+await place(1, 'Bb4');
+console.log('range', await info(), '| warning:', await page.locator('.warning').textContent());
+await shot('2b-range-warning');
+await place(0, 'A4');
+await place(1, 'G4');
+console.log('range', await info(), '| error:', await page.getByRole('alert').textContent());
+// Valid range C4 .. G5, seconds and thirds.
+await place(0, 'C4');
+await place(1, 'G5');
 await page.getByRole('button', { name: 'Secondes et tierces' }).tap();
+console.log('range', await info(), '| error:', JSON.stringify(await page.getByRole('alert').textContent()));
 await page.getByRole('button', { name: 'Commencer' }).tap();
 await page.waitForSelector('svg.staff');
 await shot('3-question');
+console.log('replay buttons:', (await page.locator('.listen button').allTextContents()).join(' | '));
 
 // Question 1: answer correctly.
 let [a, b] = (await page.locator('#app').getAttribute('data-answer')).split(' ');
@@ -66,6 +85,21 @@ await press(1, parse(b).d - 1); await page.mouse.up();
 await page.getByRole('button', { name: 'Valider' }).tap();
 await shot('7-wrong');
 console.log('verdict 2:', await page.locator('.verdict').textContent(), '|', await page.locator('.score').textContent());
+
+// Offline: reload with the network cut, the service worker must serve the app.
+if (!base.includes('localhost:5173')) {
+  await page.goto(base);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // controlled by the worker now
+  await ctx.setOffline(true);
+  await page.reload();
+  console.log('offline reload title:', await page.locator('h1').textContent(),
+    '| buttons:', await page.getByRole('button', { name: 'Commencer' }).count());
+  await shot('8-offline');
+  await ctx.setOffline(false);
+  const manifest = await page.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json());
+  console.log('manifest start_url/scope:', manifest.start_url, manifest.scope, manifest.display);
+}
 
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no console errors');
 await browser.close();

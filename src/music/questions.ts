@@ -93,3 +93,22 @@ export function generateNextQuestion(
   }
   return q;
 }
+
+export type RangeCheck =
+  | { ok: true; span: number; unusable: IntervalId[] }
+  | { ok: false; reason: 'order' | 'no-intervals' | 'too-narrow'; span: number; minSpan: number };
+
+/**
+ * Validate a range against the chosen intervals. The span (in semitones) must
+ * be at least the smallest chosen interval; larger intervals that do not fit
+ * are reported in `unusable` (they will simply never be asked).
+ */
+export function checkRange(settings: QuestionSettings): RangeCheck {
+  const span = midi(settings.high) - midi(settings.low);
+  const sizes = settings.intervals.map((id) => getInterval(id).semitones);
+  const minSpan = sizes.length ? Math.min(...sizes) : 0;
+  if (span <= 0) return { ok: false, reason: 'order', span, minSpan };
+  if (sizes.length === 0) return { ok: false, reason: 'no-intervals', span, minSpan };
+  if (span < minSpan) return { ok: false, reason: 'too-narrow', span, minSpan };
+  return { ok: true, span, unusable: settings.intervals.filter((id) => getInterval(id).semitones > span) };
+}

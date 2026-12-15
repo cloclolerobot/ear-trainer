@@ -1,20 +1,16 @@
 /** Settings screen: range, level (preset or custom intervals), direction, length. */
 
 import {
-  CUSTOM_LEVEL_ID, INTERVALS, PRESET_LEVELS, canGenerate, frenchName, midi, noteFromDiatonic, parseNote,
+  CUSTOM_LEVEL_ID, INTERVALS, PRESET_LEVELS, checkRange, frenchName, getInterval, midi, parseNote,
   noteToString, type DirectionSetting, type IntervalId, type QuestionSettings,
 } from '../music';
 import { type Settings, type Stats, saveSettings } from '../storage';
 import { h } from './dom';
+import { NotePicker } from './notePicker';
 
-/** Natural notes offered for the range: E3 .. E6 (diatonic 23..44). */
-const RANGE_NOTES = Array.from({ length: 22 }, (_, i) => noteFromDiatonic(23 + i));
-
-function rangeLabel(s: string): string {
-  const n = parseNote(s);
-  const name = frenchName(n, true);
-  return n.letter === 'C' && n.octave === 4 ? `${name} (do central)` : name;
-}
+/** Staff area offered for the range: E3 .. E6 (diatonic indexes), plus one step each side. */
+const RANGE_STAFF_LOW = 23;
+const RANGE_STAFF_HIGH = 44;
 
 export function questionSettings(s: Settings): QuestionSettings {
   const level = PRESET_LEVELS.find((l) => l.id === s.levelId);
@@ -35,20 +31,27 @@ export function renderSettings(
 ): void {
   const s: Settings = { ...initial, customIntervals: [...initial.customIntervals] };
 
-  const select = (value: string, onChange: (v: string) => void) => {
-    const sel = h('select', { onchange: (e: Event) => { onChange((e.target as HTMLSelectElement).value); update(); } });
-    for (const n of RANGE_NOTES) {
-      const v = noteToString(n);
-      sel.append(h('option', { value: v, selected: v === value }, rangeLabel(v)));
-    }
-    return sel;
-  };
+  const picker = new NotePicker({
+    low: RANGE_STAFF_LOW,
+    high: RANGE_STAFF_HIGH,
+    columnLabels: ['Plus grave', 'Plus aiguë'],
+    slotLabels: ['Grave', 'Aiguë'],
+    values: [parseNote(s.low), parseNote(s.high)],
+    onChange: ([low, high]) => {
+        if (low) s.low = noteToString(low);
+        if (high) s.high = noteToString(high);
+        update();
+      },
+  });
+  const rangeInfo = h('p', { class: 'range-info' });
+  const warning = h('p', { class: 'warning' });
 
   const levelList = h('div', { class: 'choices' });
   const customBox = h('div', { class: 'interval-grid' });
   const dirBox = h('div', { class: 'segmented' });
   const countBox = h('div', { class: 'segmented' });
   const message = h('p', { class: 'error', role: 'alert' });
+  const rangeError = h('p', { class: 'error' });
   const startBtn = h('button', { class: 'primary big', onclick: () => { saveSettings(s); onStart(s); } }, 'Commencer');
 
   function update() {
@@ -83,12 +86,31 @@ export function renderSettings(
     countBox.replaceChildren(...counts.map(([v, label]) =>
       h('button', { class: s.questionCount === v ? 'on' : '', onclick: () => { s.questionCount = v; update(); } }, label)));
 
-    let error = '';
     const qs = questionSettings(s);
-    if (midi(qs.low) >= midi(qs.high)) error = 'La note la plus grave doit être plus basse que la plus aiguë.';
-    else if (qs.intervals.length === 0) error = 'Choisis au moins un intervalle.';
-    else if (!canGenerate(qs)) error = 'Aucun de ces intervalles ne tient dans cette tessiture : élargis-la.';
+    const check = checkRange(qs);
+    const span = midi(qs.high) - midi(qs.low);
+    rangeInfo.textContent = `${frenchName(qs.low, true)} → ${frenchName(qs.high, true)}`
+      + (span > 0 ? ` · ${span} demi-ton${span > 1 ? 's' : ''}` : '');
+    let error = '';
+    let warn = '';
+    if (!check.ok) {
+      if (check.reason === 'order') {
+        error = 'La note grave (à gauche) doit être plus basse que la note aiguë (à droite).';
+      } else if (check.reason === 'no-intervals') {
+        error = 'Choisis au moins un intervalle.';
+      } else {
+        const smallest = INTERVALS.find((i) => i.semitones === check.minSpan)!;
+        error = `Tessiture trop étroite : elle fait ${check.span} demi-ton${check.span > 1 ? 's' : ''}, `
+          + `il en faut au moins ${check.minSpan} pour le plus petit intervalle choisi (${smallest.label.toLowerCase()}).`;
+      }
+    } else if (check.unusable.length) {
+      warn = `Trop grands pour cette tessiture, ces intervalles ne seront pas posés : `
+        + `${check.unusable.map((id) => getInterval(id).label.toLowerCase()).join(', ')}.`;
+    }
     message.textContent = error;
+    // Range problems are also shown right under the range staff.
+    rangeError.textContent = !check.ok && check.reason !== 'no-intervals' ? error : '';
+    warning.textContent = warn;
     (startBtn as HTMLButtonElement).disabled = error !== '';
   }
 
@@ -101,12 +123,14 @@ export function renderSettings(
   root.replaceChildren(
     h('main', { class: 'screen settings' },
       h('h1', {}, 'Oreille musicale'),
-      h('p', { class: 'intro' }, 'Écoute le La de référence puis deux notes, et place-les sur la portée.'),
+      h('p', { class: 'intro' }, 'Écoute un La de référence (celui qui est le plus proche de la 1re note), puis deux notes, et place-les sur la portée.'),
       h('section', {},
         h('h2', {}, 'Tessiture'),
-        h('div', { class: 'range' },
-          h('label', {}, 'De ', select(s.low, (v) => { s.low = v; })),
-          h('label', {}, 'à ', select(s.high, (v) => { s.high = v; })))),
+        h('p', { class: 'hint' }, 'Place la note la plus grave à gauche et la plus aiguë à droite.'),
+        picker.el,
+        rangeInfo,
+        rangeError,
+        warning),
       h('section', {}, h('h2', {}, 'Niveau'), levelList, customBox),
       h('section', {}, h('h2', {}, 'Sens des intervalles'), dirBox),
       h('section', {}, h('h2', {}, 'Nombre de questions'), countBox),

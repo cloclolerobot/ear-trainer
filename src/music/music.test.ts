@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   INTERVALS, PRESET_LEVELS, canGenerate, checkAnswer, diatonicIndex, frenchName, frequency,
-  generateQuestion, getInterval, midi, midiToFrequency, noteFromDiatonic, noteFromMidi,
+  checkRange, generateQuestion, getInterval, referenceA, referenceLabel, midi, midiToFrequency, noteFromDiatonic, noteFromMidi,
   noteToString, parseNote, transpose, semitonesBetween, type QuestionSettings,
 } from './index';
 
@@ -175,5 +175,73 @@ describe('answer checking', () => {
     expect(checkAnswer(q, n('F4'), n('A4')).correct).toBe(false);
     expect(checkAnswer(q, n('F#4'), n('A5')).second).toBe('wrong');
     expect(checkAnswer(q, null, n('A4')).first).toBe('wrong');
+  });
+});
+
+describe('reference A', () => {
+  const ref = (s: string) => noteToString(referenceA(n(s)));
+
+  it('is A4 (440 Hz) for notes near it', () => {
+    for (const s of ['E4', 'F4', 'A4', 'C5', 'D5']) expect(ref(s)).toBe('A4');
+  });
+
+  it('switches octave for far notes', () => {
+    expect(ref('C4')).toBe('A3');
+    expect(ref('D4')).toBe('A3');
+    expect(ref('E5')).toBe('A5');
+    expect(ref('G5')).toBe('A5');
+    expect(ref('A2')).toBe('A2');
+    expect(ref('F3')).toBe('A3');
+  });
+
+  it('takes the A above on a tritone tie', () => {
+    expect(ref('Eb4')).toBe('A4');
+    expect(ref('D#4')).toBe('A4');
+    expect(ref('Eb5')).toBe('A5');
+    expect(ref('D#3')).toBe('A3');
+  });
+
+  it('is always within a tritone and an A at 440 × 2^k', () => {
+    for (let m = 40; m < 100; m++) {
+      const a = referenceA(noteFromMidi(m));
+      const d = m - midi(a);
+      expect(d).toBeGreaterThanOrEqual(-6);
+      expect(d).toBeLessThan(6);
+      const k = Math.log2(frequency(a) / 440);
+      expect(k).toBeCloseTo(Math.round(k), 10);
+    }
+  });
+
+  it('labels with the frequency', () => {
+    expect(referenceLabel(n('A4'))).toBe('La 440');
+    expect(referenceLabel(n('A3'))).toBe('La 220');
+    expect(referenceLabel(n('A5'))).toBe('La 880');
+  });
+});
+
+describe('range check', () => {
+  const s = (low: string, high: string, intervals: QuestionSettings['intervals']): QuestionSettings =>
+    ({ low: n(low), high: n(high), intervals, direction: 'both' });
+
+  it('rejects inverted or equal bounds', () => {
+    expect(checkRange(s('G4', 'C4', ['M2']))).toMatchObject({ ok: false, reason: 'order' });
+    expect(checkRange(s('F#4', 'Gb4', ['M2']))).toMatchObject({ ok: false, reason: 'order' });
+  });
+
+  it('requires at least one interval', () => {
+    expect(checkRange(s('C4', 'C5', []))).toMatchObject({ ok: false, reason: 'no-intervals' });
+  });
+
+  it('requires a span of at least the smallest interval', () => {
+    expect(checkRange(s('C4', 'D4', ['m3', 'P5']))).toMatchObject({ ok: false, reason: 'too-narrow', span: 2, minSpan: 3 });
+    expect(checkRange(s('C4', 'Eb4', ['m3', 'P5']))).toEqual({ ok: true, span: 3, unusable: ['P5'] });
+    expect(checkRange(s('C4', 'C5', ['m3', 'P5']))).toEqual({ ok: true, span: 12, unusable: [] });
+  });
+
+  it('agrees with canGenerate', () => {
+    for (let hi = 61; hi < 80; hi++) {
+      const q = { low: n('C4'), high: noteFromMidi(hi), intervals: ['M3', 'P8'] as QuestionSettings['intervals'], direction: 'up' as const };
+      expect(checkRange(q).ok).toBe(canGenerate(q));
+    }
   });
 });

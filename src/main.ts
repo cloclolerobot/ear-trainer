@@ -27,3 +27,10 @@ function startSession(settings: Settings) {
 }
 
 showSettings();
+
+// Offline support and "add to home screen" (production build only).
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`);
+  });
+}

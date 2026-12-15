@@ -39,6 +39,8 @@ export interface StaffNote {
 export interface StaffOptions {
   low: number;
   high: number;
+  /** Labels under the two columns. */
+  columnLabels?: [string, string];
   /** Called when the user lifts the finger on a position. */
   onPlace?: (column: 0 | 1, diatonic: number) => void;
 }
@@ -107,7 +109,7 @@ export class StaffView {
         class: `column column-${c}`, x: x0, y: 0, width: (c === 0 ? COLUMN_SPLIT : WIDTH) - x0, height,
       }));
       const label = el('text', { class: 'column-label', x: COLUMN_X[c], y: height - 4, 'text-anchor': 'middle' });
-      label.textContent = c === 0 ? '1re note' : '2e note';
+      label.textContent = (this.options.columnLabels ?? ['1re note', '2e note'])[c];
       this.svg.appendChild(label);
     }
     for (let d = BOTTOM_LINE; d <= TOP_LINE; d += 2) {

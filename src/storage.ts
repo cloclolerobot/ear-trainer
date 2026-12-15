@@ -4,7 +4,7 @@ import type { IntervalId } from './music/intervals';
 import type { DirectionSetting } from './music/questions';
 
 export interface Settings {
-  /** Scientific notation, e.g. "C4". */
+  /** Range bounds: spelled pitches in scientific notation, e.g. "C4", "F#3". */
   low: string;
   high: string;
   levelId: string;
@@ -47,7 +47,14 @@ function write(key: string, value: unknown): void {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode, quota... */ }
 }
 
-export const loadSettings = (): Settings => read(SETTINGS_KEY, DEFAULT_SETTINGS);
+/** Range bounds are stored as spelled pitches in scientific notation ("C4", "F#3"). */
+const PITCH = /^[A-G][#b]?-?\d+$/;
+
+export function loadSettings(): Settings {
+  const s = read(SETTINGS_KEY, DEFAULT_SETTINGS);
+  if (!PITCH.test(s.low) || !PITCH.test(s.high)) return { ...s, low: DEFAULT_SETTINGS.low, high: DEFAULT_SETTINGS.high };
+  return s;
+}
 export const saveSettings = (s: Settings): void => write(SETTINGS_KEY, s);
 
 export const emptyStats = (): Stats => ({ sessions: 0, questions: 0, correct: 0, byInterval: {} });
