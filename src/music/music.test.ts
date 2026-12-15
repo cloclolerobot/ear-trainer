@@ -125,6 +125,7 @@ describe('question generation', () => {
       expect(Math.abs(delta)).toBe(q.interval.semitones);
       expect(Math.sign(delta)).toBe(q.direction === 'up' ? 1 : -1);
       seen.add(`${q.interval.id}:${q.direction}`);
+      expect(['E#', 'B#', 'Cb', 'Fb']).not.toContain(noteToString(q.second).slice(0, 2));
     }
     expect(seen.size).toBe(4);
   });

@@ -70,8 +70,15 @@ export function generateQuestion(settings: QuestionSettings, random: Random = Ma
   const options = all.filter((c) => `${c.interval.id}:${c.direction}` === kind);
   const chosen = pick(options, random);
   const first = noteFromMidi(chosen.firstMidi, random() < 0.5 ? 'sharp' : 'flat');
-  const second = transpose(first, chosen.interval, chosen.direction);
+  const second = simplify(transpose(first, chosen.interval, chosen.direction), chosen.direction);
   return { first, second, interval: chosen.interval, direction: chosen.direction };
+}
+
+/** E#, B#, Cb and Fb are correct but unusual for a player: respell them as naturals. */
+export function simplify(note: Note, direction: Direction): Note {
+  const odd = (note.accidental === 1 && (note.letter === 'E' || note.letter === 'B'))
+    || (note.accidental === -1 && (note.letter === 'C' || note.letter === 'F'));
+  return odd ? noteFromMidi(midi(note), direction === 'up' ? 'sharp' : 'flat') : note;
 }
 
 /** Avoid asking the exact same question twice in a row (up to a few retries). */
