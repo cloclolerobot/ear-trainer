@@ -98,6 +98,7 @@ export class StaffView {
   private drawStatic(): void {
     const height = PAD_TOP + (this.top - this.bottom) * STEP + PAD_BOTTOM;
     this.svg.setAttribute('viewBox', `0 0 ${WIDTH} ${height}`);
+    this.svg.dataset.top = String(this.top); // used by the screenshot script
     this.svg.replaceChildren();
     // Column backgrounds (touch areas), behind everything.
     for (const c of [0, 1] as const) {

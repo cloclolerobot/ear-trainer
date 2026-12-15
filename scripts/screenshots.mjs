@@ -2,38 +2,70 @@
 // Usage: node scripts/screenshots.mjs <url> <outDir>
 import { chromium, devices } from 'playwright';
 
-const [url = 'http://localhost:4173/ear-trainer/', out = 'screenshots'] = process.argv.slice(2);
+const [base = 'http://localhost:4173/ear-trainer/', out = 'screenshots'] = process.argv.slice(2);
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ ...devices['Pixel 7'], viewport: { width: 390, height: 844 } });
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+const shot = (name) => page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
 
-await page.goto(url);
-await page.screenshot({ path: `${out}/1-settings.png`, fullPage: true });
+const LETTERS = 'CDEFGAB';
+const parse = (s) => { const m = /^([A-G])([#b]?)(-?\d+)$/.exec(s); return { d: Number(m[3]) * 7 + LETTERS.indexOf(m[1]), acc: m[2] }; };
+
+/** Press on the staff at a column and diatonic position (viewBox geometry from staff.ts). */
+async function press(column, d) {
+  const svg = page.locator('svg.staff');
+  const box = await svg.boundingBox();
+  const [, , w, h] = (await svg.getAttribute('viewBox')).split(' ').map(Number);
+  const top = Number(await svg.getAttribute('data-top'));
+  const x = [165, 285][column] * (box.width / w);
+  const y = (40 + (top - d) * 13) * (box.height / h);
+  await page.mouse.move(box.x + x, box.y + y);
+  await page.mouse.down();
+}
+async function place(column, note) {
+  const { d, acc } = parse(note);
+  await press(column, d);
+  await page.mouse.up();
+  if (acc) await page.getByRole('button', { name: acc === '#' ? 'Dièse' : 'Bémol' }).tap();
+}
+
+await page.goto(base + '?e2e');
+await shot('1-settings');
 await page.getByRole('button', { name: 'Personnalisé…' }).tap();
-await page.screenshot({ path: `${out}/2-settings-custom.png`, fullPage: true });
+await shot('2-settings-custom');
 await page.getByRole('button', { name: 'Secondes et tierces' }).tap();
 await page.getByRole('button', { name: 'Commencer' }).tap();
 await page.waitForSelector('svg.staff');
-await page.screenshot({ path: `${out}/3-question.png`, fullPage: true });
+await shot('3-question');
 
-// Read the expected answer from the app's state is not exposed: just tap two positions.
-const box = await page.locator('svg.staff').boundingBox();
-const tap = async (fx, fy) => {
-  await page.mouse.move(box.x + box.width * fx, box.y + box.height * fy);
-  await page.mouse.down();
-};
-await tap(0.45, 0.55);
-await page.screenshot({ path: `${out}/4-dragging.png`, fullPage: true });
+// Question 1: answer correctly.
+let [a, b] = (await page.locator('#app').getAttribute('data-answer')).split(' ');
+console.log('question 1:', a, b);
+await place(0, a);
+const { d } = parse(b);
+await press(1, d + 2);                 // press too high, then slide down to the right line
+await page.mouse.move((await page.locator('svg.staff').boundingBox()).x + 300, (await page.locator('svg.staff').boundingBox()).y + 10);
+await press(1, d);
+await shot('4-dragging');
 await page.mouse.up();
-await page.getByRole('button', { name: 'Dièse' }).tap();
-await tap(0.8, 0.45);
-await page.mouse.up();
-await page.screenshot({ path: `${out}/5-placed.png`, fullPage: true });
+if (parse(b).acc) await page.getByRole('button', { name: parse(b).acc === '#' ? 'Dièse' : 'Bémol' }).tap();
+await shot('5-placed');
 await page.getByRole('button', { name: 'Valider' }).tap();
-await page.screenshot({ path: `${out}/6-feedback.png`, fullPage: true });
+await shot('6-correct');
+console.log('verdict 1:', await page.locator('.verdict').textContent());
+
+// Question 2: answer wrongly (one step too high for both notes).
+await page.getByRole('button', { name: 'Question suivante' }).tap();
+[a, b] = (await page.locator('#app').getAttribute('data-answer')).split(' ');
+console.log('question 2:', a, b);
+await press(0, parse(a).d + 1); await page.mouse.up();
+await press(1, parse(b).d - 1); await page.mouse.up();
+await page.getByRole('button', { name: 'Valider' }).tap();
+await shot('7-wrong');
+console.log('verdict 2:', await page.locator('.verdict').textContent(), '|', await page.locator('.score').textContent());
 
 console.log(errors.length ? 'ERRORS:\n' + errors.join('\n') : 'no console errors');
 await browser.close();

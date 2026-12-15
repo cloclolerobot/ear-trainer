@@ -2,7 +2,7 @@
 
 import {
   type Accidental, type AnswerResult, type Note, type NoteVerdict, type Question,
-  checkAnswer, diatonicIndex, frenchName, frequency, generateNextQuestion, noteFromDiatonic, parseNote,
+  checkAnswer, diatonicIndex, noteToString, frenchName, frequency, generateNextQuestion, noteFromDiatonic, parseNote,
 } from '../music';
 import type { Synth } from '../audio/synth';
 import { StaffView, type StaffNote } from '../staff/staff';
@@ -122,6 +122,8 @@ export function renderSession(root: HTMLElement, settings: Settings, synth: Synt
   }
 
   function update() {
+    // Test hook for scripts/screenshots.mjs (only with ?e2e in the URL).
+    if (location.search.includes('e2e')) root.dataset.answer = `${noteToString(question.first)} ${noteToString(question.second)}`;
     const n = results.length + (checked ? 0 : 1);
     progress.textContent = total > 0 ? `Question ${Math.min(n, total)} / ${total}` : `Question ${n}`;
     const good = results.filter((r) => r.correct).length;
