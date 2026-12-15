@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest';
+import {
+  INTERVALS, PRESET_LEVELS, canGenerate, checkAnswer, diatonicIndex, frenchName, frequency,
+  generateQuestion, getInterval, midi, midiToFrequency, noteFromDiatonic, noteFromMidi,
+  noteToString, parseNote, transpose, semitonesBetween, type QuestionSettings,
+} from './index';
+
+const n = parseNote;
+
+/** Deterministic PRNG (mulberry32) for reproducible tests. */
+function seeded(seed: number) {
+  return () => {
+    seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe('notes', () => {
+  it('computes MIDI numbers', () => {
+    expect(midi(n('C4'))).toBe(60);
+    expect(midi(n('A4'))).toBe(69);
+    expect(midi(n('C#4'))).toBe(61);
+    expect(midi(n('Db4'))).toBe(61);
+    expect(midi(n('Cb4'))).toBe(59);
+    expect(midi(n('B#3'))).toBe(60);
+  });
+
+  it('uses equal temperament with A4 = 440 Hz', () => {
+    expect(frequency(n('A4'))).toBe(440);
+    expect(frequency(n('A5'))).toBeCloseTo(880);
+    expect(frequency(n('C4'))).toBeCloseTo(261.626, 2);
+    expect(midiToFrequency(70)).toBeCloseTo(466.164, 2);
+  });
+
+  it('round-trips diatonic indexes', () => {
+    expect(diatonicIndex(n('C4'))).toBe(28);
+    expect(diatonicIndex(n('E4'))).toBe(30);
+    expect(noteFromDiatonic(30)).toEqual(n('E4'));
+    expect(noteFromDiatonic(34, 1)).toEqual(n('B#4'));
+  });
+
+  it('spells MIDI pitches', () => {
+    expect(noteToString(noteFromMidi(61))).toBe('C#4');
+    expect(noteToString(noteFromMidi(61, 'flat'))).toBe('Db4');
+    expect(noteToString(noteFromMidi(59))).toBe('B3');
+    for (let m = 40; m < 90; m++) {
+      expect(midi(noteFromMidi(m, 'sharp'))).toBe(m);
+      expect(midi(noteFromMidi(m, 'flat'))).toBe(m);
+    }
+  });
+
+  it('names notes in French (Do3 = middle C)', () => {
+    expect(frenchName(n('C4'), true)).toBe('Do3');
+    expect(frenchName(n('A4'), true)).toBe('La3');
+    expect(frenchName(n('F#4'))).toBe('Fa♯');
+    expect(frenchName(n('Bb3'))).toBe('Si♭');
+  });
+
+  it('rejects invalid notes', () => {
+    expect(() => parseNote('H4')).toThrow();
+  });
+});
+
+describe('intervals', () => {
+  it('has 12 intervals with increasing semitones', () => {
+    expect(INTERVALS.map((i) => i.semitones)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  });
+
+  it('transposes with correct spelling', () => {
+    const t = (from: string, id: Parameters<typeof getInterval>[0], dir: 'up' | 'down') =>
+      noteToString(transpose(n(from), getInterval(id), dir));
+    expect(t('C4', 'M3', 'up')).toBe('E4');
+    expect(t('D4', 'm3', 'up')).toBe('F4');
+    expect(t('E4', 'm2', 'up')).toBe('F4');
+    expect(t('F4', 'TT', 'up')).toBe('B4');
+    expect(t('A4', 'P5', 'down')).toBe('D4');
+    expect(t('Bb4', 'M2', 'up')).toBe('C5');
+    expect(t('C#5', 'm3', 'down')).toBe('A#4');
+    expect(t('G4', 'P8', 'down')).toBe('G3');
+    expect(t('Eb4', 'm6', 'up')).toBe('Cb5');
+  });
+
+  it('falls back to a simple spelling instead of double accidentals', () => {
+    // D# + M3 would be F## -> spelled G.
+    expect(noteToString(transpose(n('D#4'), getInterval('M3'), 'up'))).toBe('G4');
+    // Db - M3 would be Bbb -> spelled A.
+    expect(noteToString(transpose(n('Db4'), getInterval('M3'), 'down'))).toBe('A3');
+  });
+
+  it('keeps the semitone distance for every interval and start note', () => {
+    for (let m = 55; m < 80; m++) {
+      for (const pref of ['sharp', 'flat'] as const) {
+        const from = noteFromMidi(m, pref);
+        for (const iv of INTERVALS) {
+          for (const dir of ['up', 'down'] as const) {
+            const to = transpose(from, iv, dir);
+            expect(midi(to) - midi(from)).toBe(dir === 'up' ? iv.semitones : -iv.semitones);
+            expect(Math.abs(to.accidental)).toBeLessThanOrEqual(1);
+          }
+        }
+      }
+    }
+    expect(semitonesBetween(n('C4'), n('G4'))).toBe(7);
+  });
+});
+
+describe('question generation', () => {
+  const base: QuestionSettings = {
+    low: n('C4'), high: n('C6'), intervals: ['M3', 'P5'], direction: 'both',
+  };
+
+  it('stays in range and uses only allowed intervals', () => {
+    const random = seeded(42);
+    const seen = new Set<string>();
+    for (let i = 0; i < 2000; i++) {
+      const q = generateQuestion(base, random);
+      for (const note of [q.first, q.second]) {
+        expect(midi(note)).toBeGreaterThanOrEqual(60);
+        expect(midi(note)).toBeLessThanOrEqual(84);
+      }
+      expect(['M3', 'P5']).toContain(q.interval.id);
+      const delta = midi(q.second) - midi(q.first);
+      expect(Math.abs(delta)).toBe(q.interval.semitones);
+      expect(Math.sign(delta)).toBe(q.direction === 'up' ? 1 : -1);
+      seen.add(`${q.interval.id}:${q.direction}`);
+    }
+    expect(seen.size).toBe(4);
+  });
+
+  it('respects the direction setting', () => {
+    const random = seeded(1);
+    for (let i = 0; i < 200; i++) {
+      expect(generateQuestion({ ...base, direction: 'up' }, random).direction).toBe('up');
+      expect(generateQuestion({ ...base, direction: 'down' }, random).direction).toBe('down');
+    }
+  });
+
+  it('covers the whole range', () => {
+    const random = seeded(7);
+    const firsts = new Set<number>();
+    for (let i = 0; i < 3000; i++) firsts.add(midi(generateQuestion({ ...base, intervals: ['m2'] }, random).first));
+    expect(firsts.size).toBe(25); // C4..C6, every pitch can start a m2 up or down
+  });
+
+  it('detects impossible settings', () => {
+    const narrow = { ...base, low: n('C4'), high: n('E4') };
+    expect(canGenerate({ ...narrow, intervals: ['P8'] })).toBe(false);
+    expect(() => generateQuestion({ ...narrow, intervals: ['P8'] })).toThrow();
+    expect(canGenerate({ ...narrow, intervals: ['M3'] })).toBe(true);
+    expect(canGenerate({ ...base, intervals: [] })).toBe(false);
+  });
+
+  it('presets are all valid in a typical range', () => {
+    for (const level of PRESET_LEVELS) {
+      expect(canGenerate({ ...base, intervals: level.intervals })).toBe(true);
+    }
+  });
+});
+
+describe('answer checking', () => {
+  const q = { first: n('F#4'), second: n('A4'), interval: getInterval('m3'), direction: 'up' as const };
+
+  it('accepts exact answers', () => {
+    expect(checkAnswer(q, n('F#4'), n('A4'))).toEqual({ first: 'exact', second: 'exact', correct: true });
+  });
+
+  it('accepts enharmonic spellings', () => {
+    expect(checkAnswer(q, n('Gb4'), n('A4'))).toEqual({ first: 'enharmonic', second: 'exact', correct: true });
+  });
+
+  it('rejects wrong notes and octaves', () => {
+    expect(checkAnswer(q, n('F4'), n('A4')).correct).toBe(false);
+    expect(checkAnswer(q, n('F#4'), n('A5')).second).toBe('wrong');
+    expect(checkAnswer(q, null, n('A4')).first).toBe('wrong');
+  });
+});
