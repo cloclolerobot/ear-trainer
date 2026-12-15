@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   INTERVALS, PRESET_LEVELS, canGenerate, checkAnswer, diatonicIndex, frenchName, frequency,
-  checkRange, generateQuestion, getInterval, referenceA, referenceLabel, midi, midiToFrequency, noteFromDiatonic, noteFromMidi,
+  checkRange, generateQuestion, getInterval, referenceA, referenceFor, referenceLabel, midi, midiToFrequency, noteFromDiatonic, noteFromMidi,
   noteToString, parseNote, transpose, semitonesBetween, type QuestionSettings,
 } from './index';
 
@@ -210,6 +210,14 @@ describe('reference A', () => {
       const k = Math.log2(frequency(a) / 440);
       expect(k).toBeCloseTo(Math.round(k), 10);
     }
+  });
+
+  it('is the fixed A4 = 440 Hz when the option is off', () => {
+    for (const s of ['C4', 'Eb4', 'A4', 'G5', 'E3']) {
+      expect(noteToString(referenceFor(n(s), false))).toBe('A4');
+    }
+    expect(noteToString(referenceFor(n('C4'), true))).toBe('A3');
+    expect(noteToString(referenceFor(n('G5'), true))).toBe('A5');
   });
 
   it('labels with the frequency', () => {

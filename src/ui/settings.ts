@@ -50,11 +50,17 @@ export function renderSettings(
   const customBox = h('div', { class: 'interval-grid' });
   const dirBox = h('div', { class: 'segmented' });
   const countBox = h('div', { class: 'segmented' });
+  const refToggle = h('input', {
+    type: 'checkbox', role: 'switch', id: 'nearest-ref',
+    onchange: (e: Event) => { s.nearestReference = (e.target as HTMLInputElement).checked; update(); },
+  });
+  const refHint = h('p', { class: 'hint' });
   const message = h('p', { class: 'error', role: 'alert' });
   const rangeError = h('p', { class: 'error' });
   const startBtn = h('button', { class: 'primary big', onclick: () => { saveSettings(s); onStart(s); } }, 'Commencer');
 
   function update() {
+    saveSettings(s); // keep every change, even without starting a session
     levelList.replaceChildren(
       ...[...PRESET_LEVELS, { id: CUSTOM_LEVEL_ID, label: 'Personnalisé…', intervals: [] }].map((l) =>
         h('button', {
@@ -82,6 +88,10 @@ export function renderSettings(
     const dirs: [DirectionSetting, string][] = [['up', 'Montant'], ['down', 'Descendant'], ['both', 'Les deux']];
     dirBox.replaceChildren(...dirs.map(([v, label]) =>
       h('button', { class: s.direction === v ? 'on' : '', onclick: () => { s.direction = v; update(); } }, label)));
+    refToggle.checked = s.nearestReference;
+    refHint.textContent = s.nearestReference
+      ? 'Le La joué est celui (La 220, La 440, La 880…) qui est le plus proche de la 1re note.'
+      : 'Le La joué est toujours le La 440.';
     const counts: [number, string][] = [[10, '10'], [20, '20'], [0, 'Illimité']];
     countBox.replaceChildren(...counts.map(([v, label]) =>
       h('button', { class: s.questionCount === v ? 'on' : '', onclick: () => { s.questionCount = v; update(); } }, label)));
@@ -123,7 +133,7 @@ export function renderSettings(
   root.replaceChildren(
     h('main', { class: 'screen settings' },
       h('h1', {}, 'Oreille musicale'),
-      h('p', { class: 'intro' }, 'Écoute un La de référence (celui qui est le plus proche de la 1re note), puis deux notes, et place-les sur la portée.'),
+      h('p', { class: 'intro' }, 'Écoute un La de référence, puis deux notes, et place-les sur la portée.'),
       h('section', {},
         h('h2', {}, 'Tessiture'),
         h('p', { class: 'hint' }, 'Place la note la plus grave à gauche et la plus aiguë à droite.'),
@@ -134,6 +144,10 @@ export function renderSettings(
       h('section', {}, h('h2', {}, 'Niveau'), levelList, customBox),
       h('section', {}, h('h2', {}, 'Sens des intervalles'), dirBox),
       h('section', {}, h('h2', {}, 'Nombre de questions'), countBox),
+      h('section', {},
+        h('h2', {}, 'Note de référence'),
+        h('label', { class: 'switch', for: 'nearest-ref' }, refToggle, h('span', { class: 'track' }), 'La de référence le plus proche'),
+        refHint),
       message,
       startBtn,
       statsLine,

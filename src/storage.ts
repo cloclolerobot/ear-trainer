@@ -12,6 +12,8 @@ export interface Settings {
   direction: DirectionSetting;
   /** 0 = unlimited. */
   questionCount: number;
+  /** Reference A: nearest A to the first note (true) or always A4 = 440 Hz (false). */
+  nearestReference: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -21,6 +23,7 @@ export const DEFAULT_SETTINGS: Settings = {
   customIntervals: ['M2', 'M3', 'P5'],
   direction: 'both',
   questionCount: 10,
+  nearestReference: true,
 };
 
 export interface IntervalStat { asked: number; correct: number }

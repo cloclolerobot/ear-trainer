@@ -12,9 +12,11 @@ Live: https://cloclolerobot.github.io/ear-trainer/
   (same gesture as answering; never a typed or listed note name), level (preset interval sets or
   a custom selection among the 12 intervals up to the octave), direction
   (ascending, descending, both), number of questions (10, 20, unlimited).
-- **Question**: the app plays a reference A, then the two notes. The reference
-  is the A (440 Hz × 2^k) nearest to the first note; on a tie (first note a
-  tritone from two A's, i.e. D♯/E♭) the A above is used. Buttons replay
+- **Question**: the app plays a reference A, then the two notes. With the
+  setting "La de référence le plus proche" (on by default), the reference is
+  the A (440 Hz × 2^k) nearest to the first note; on a tie (first note a
+  tritone from two A's, i.e. D♯/E♭) the A above is used. With it off, the
+  reference is always A4 = 440 Hz. Buttons replay
   everything, the A (labelled with its frequency, e.g. "La 220"), the 1st note,
   the 2nd note, or both notes.
 - **Answer**: touch the left half of the staff for note 1, the right half for
@@ -24,7 +26,7 @@ Live: https://cloclolerobot.github.io/ear-trainer/
   spelling such as Sol♭ for Fa♯ is accepted, since the ear cannot tell them
   apart). Wrong notes are shown in red with the right one in blue, and the
   correct notes are played again.
-- Settings (range stored as spelled pitches like "C4", "F#3") and simple
+- Settings are saved on every change (range stored as spelled pitches like "C4", "F#3") and simple
   per-interval stats are kept in `localStorage`.
 - Installable (PWA): web manifest, icons, `display: standalone`, and a service
   worker (`public/sw.js`) that caches the app shell for offline use. Pages are

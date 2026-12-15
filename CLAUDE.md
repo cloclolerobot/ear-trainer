@@ -10,7 +10,9 @@ Decisions:
   outlines (OFL) in `src/staff/glyphs.ts`.
 - Notes are always chosen on a staff (`src/ui/notePicker.ts`), never from a
   written note name (owner's request): this includes the session range.
-- Reference A = nearest A to the first note; tie (tritone) -> the A above.
+- Reference A: option `nearestReference` (default on): nearest A to the first
+  note, tie (tritone) -> the A above; off -> always A4 = 440 Hz.
+- Settings are saved to localStorage on every change.
 - No sound when placing a note in answer mode (on purpose).
 - One direction setting for all intervals, also in custom mode.
 - PWA: hand-written `public/sw.js` (no plugin), relative paths so it works

@@ -2,7 +2,7 @@
 
 import {
   type AnswerResult, type Note, type NoteVerdict, type Question,
-  checkAnswer, diatonicIndex, noteToString, frenchName, frequency, generateNextQuestion, referenceA, referenceLabel,
+  checkAnswer, diatonicIndex, noteToString, frenchName, frequency, generateNextQuestion, referenceFor, referenceLabel,
 } from '../music';
 import type { Synth } from '../audio/synth';
 import type { StaffNote } from '../staff/staff';
@@ -55,7 +55,7 @@ export function renderSession(root: HTMLElement, settings: Settings, synth: Synt
     onChange: () => update(),
   });
 
-  const ref = () => referenceA(question.first);
+  const ref = () => referenceFor(question.first, settings.nearestReference);
   const tone = (n: Note, at: number, duration = NOTE_DURATION) => ({ frequency: frequency(n), at, duration });
   const playAll = () => synth.play([
     tone(ref(), 0, 1.0),

@@ -37,6 +37,14 @@ async function place(column, note) {
 
 await page.goto(base + '?e2e');
 await shot('1-settings');
+// Reference toggle: default on; turn it off, it must survive a reload.
+const refSwitch = page.getByRole('switch');
+console.log('nearest reference default:', await refSwitch.isChecked());
+await page.locator('label.switch').tap();
+await page.reload();
+console.log('nearest reference after off + reload:', await page.getByRole('switch').isChecked());
+await page.locator('label.switch').scrollIntoViewIfNeeded();
+await shot('1b-reference-off');
 const info = () => page.locator('.range-info').textContent();
 // Range on the staff: too narrow for fifths/octaves -> French error, then fix it.
 await page.getByRole('button', { name: 'Quinte juste et octave' }).tap();
@@ -62,7 +70,7 @@ console.log('replay buttons:', (await page.locator('.listen button').allTextCont
 
 // Question 1: answer correctly.
 let [a, b] = (await page.locator('#app').getAttribute('data-answer')).split(' ');
-console.log('question 1:', a, b);
+console.log('question 1:', a, b, '| reference button:', await page.locator('.listen button').nth(1).textContent());
 await place(0, a);
 const { d } = parse(b);
 await press(1, d + 2);                 // press too high, then slide down to the right line
@@ -79,7 +87,7 @@ console.log('verdict 1:', await page.locator('.verdict').textContent());
 // Question 2: answer wrongly (one step too high for both notes).
 await page.getByRole('button', { name: 'Question suivante' }).tap();
 [a, b] = (await page.locator('#app').getAttribute('data-answer')).split(' ');
-console.log('question 2:', a, b);
+console.log('question 2:', a, b, '| reference button:', await page.locator('.listen button').nth(1).textContent());
 await press(0, parse(a).d + 1); await page.mouse.up();
 await press(1, parse(b).d - 1); await page.mouse.up();
 await page.getByRole('button', { name: 'Valider' }).tap();
