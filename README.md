@@ -10,15 +10,22 @@ Live: https://cloclolerobot.github.io/ear-trainer/
 
 - **Settings**: number of notes to find ("1 note" or "2 notes"; in one-note
   mode a single note is drawn anywhere in the range, and the interval settings
-  are hidden since they do not apply), range, set by placing the lowest and highest note on a staff
+  are hidden since they do not apply), range, intervals from the reference A to
+  the first note ("Du La à la 1re note": no constraint by default, or a preset
+  level / custom set, above, below or both; applies in both modes), set by placing the lowest and highest note on a staff
   (same gesture as answering; never a typed or listed note name), level (preset interval sets or
   a custom selection among the 12 intervals up to the octave), direction
   (ascending, descending, both), number of questions (10, 20, unlimited).
-- **Question**: the app plays a reference A, then the two notes. With the
-  setting "La de référence le plus proche" (on by default), the reference is
-  the A (440 Hz × 2^k) nearest to the first note; on a tie (first note a
-  tritone from two A's, i.e. D♯/E♭) the A above is used. With it off, the
-  reference is always A4 = 440 Hz. Buttons replay
+- **Question**: the app plays a reference A, then the note(s). Which A:
+  - "La de référence le plus proche" off: always A4 = 440 Hz;
+  - on (default), no A→first-note constraint: the A (440 Hz × 2^k) nearest to
+    the first note; on a tie (first note a tritone from two A's, i.e. D♯/E♭)
+    the A above;
+  - on, with A→first-note intervals: any A (440 Hz × 2^k) for which a chosen
+    interval lands in the range; the question generator picks the A, the
+    interval and the first note together (each interval kind equally likely).
+  Settings that cannot produce a question are explained in French and block
+  "Commencer"; intervals that can never fit are listed as a warning. Buttons replay
   everything, the A (labelled with its frequency, e.g. "La 220"), and the
   note(s): 1st, 2nd or both in two-note mode, "La note" in one-note mode.
 - **Answer**: touch the staff (with two notes: left half for note 1, right

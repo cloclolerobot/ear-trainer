@@ -10,6 +10,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 page.on('requestfailed', (r) => errors.push('request failed: ' + r.url()));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+const section = (heading) => page.locator('section', { has: page.getByRole('heading', { name: heading }) });
 const shot = (name) => page.screenshot({ path: `${out}/${name}.png`, fullPage: true });
 
 const LETTERS = 'CDEFGAB';
@@ -47,13 +48,13 @@ await page.locator('label.switch').scrollIntoViewIfNeeded();
 await shot('1b-reference-off');
 const info = () => page.locator('.range-info').textContent();
 // Range on the staff: too narrow for fifths/octaves -> French error, then fix it.
-await page.getByRole('button', { name: 'Quinte juste et octave' }).tap();
+await section('Entre la 1re et la 2e note').getByRole('button', { name: 'Quinte juste et octave' }).tap();
 await place(0, 'C4');
 await place(1, 'F4');
 console.log('range', await info(), '| error:', await page.getByRole('alert').textContent());
 await shot('2-range-too-narrow');
 await place(1, 'Bb4');
-console.log('range', await info(), '| warning:', await page.locator('.warning').textContent());
+console.log('range', await info(), '| warning:', await section('Entre la 1re et la 2e note').locator('.warning').textContent());
 await shot('2b-range-warning');
 await place(0, 'A4');
 await place(1, 'G4');
@@ -61,7 +62,7 @@ console.log('range', await info(), '| error:', await page.getByRole('alert').tex
 // Valid range C4 .. G5, seconds and thirds.
 await place(0, 'C4');
 await place(1, 'G5');
-await page.getByRole('button', { name: 'Secondes et tierces' }).tap();
+await section('Entre la 1re et la 2e note').getByRole('button', { name: 'Secondes et tierces' }).tap();
 console.log('range', await info(), '| error:', JSON.stringify(await page.getByRole('alert').textContent()));
 await page.getByRole('button', { name: 'Commencer' }).tap();
 await page.waitForSelector('svg.staff');
@@ -97,7 +98,7 @@ console.log('verdict 2:', await page.locator('.verdict').textContent(), '|', awa
 // One-note mode: back to settings, choose "1 note", answer one right and one wrong.
 await page.getByRole('button', { name: '← Réglages' }).tap();
 await page.getByRole('button', { name: '1 note', exact: true }).tap();
-console.log('one-note: level section visible?', await page.getByRole('heading', { name: 'Niveau' }).isVisible());
+console.log('one-note: first->second interval section visible?', await page.getByRole('heading', { name: 'Entre la 1re et la 2e note' }).isVisible());
 await shot('9-settings-one-note');
 await page.getByRole('button', { name: 'Commencer' }).tap();
 await page.waitForSelector('svg.staff');
@@ -117,6 +118,41 @@ await shot('12-one-note-wrong');
 await page.getByRole('button', { name: '← Réglages' }).tap();
 await page.reload();
 console.log('one-note mode kept after reload:', await page.getByRole('button', { name: '1 note', exact: true }).getAttribute('aria-pressed'));
+
+// Intervals from the reference A (still in one-note mode): thirds above or below the A.
+const refSection = () => section('Du La à la note');
+await refSection().getByRole('button', { name: 'Tierces (3m, 3M)' }).tap();
+await refSection().scrollIntoViewIfNeeded();
+await shot('13-settings-ref-intervals');
+const MIDI = (s) => { const m = /^([A-G])([#b]?)(-?\d+)$/.exec(s); return (Number(m[3]) + 1) * 12 + [0, 2, 4, 5, 7, 9, 11]['CDEFGAB'.indexOf(m[1])] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); };
+await page.getByRole('button', { name: 'Commencer' }).tap();
+await page.waitForSelector('svg.staff');
+const dists = [];
+for (let i = 0; i < 6; i++) {
+  const ref = await page.locator('#app').getAttribute('data-reference');
+  const [note] = (await page.locator('#app').getAttribute('data-answer')).split(' ');
+  dists.push(`${ref}->${note} (${MIDI(note) - MIDI(ref)})`);
+  await place(0, note);
+  await page.getByRole('button', { name: 'Valider' }).tap();
+  if (i === 0) await shot('14-ref-interval-feedback');
+  await page.getByRole('button', { name: 'Question suivante' }).tap();
+}
+console.log('reference -> note (semitones):', dists.join(', '));
+console.log('feedback lines check done');
+await page.getByRole('button', { name: '← Réglages' }).tap();
+// Unreachable: fifths above the A only, range D4..F4, La 440 only -> French error.
+await refSection().getByRole('button', { name: 'Personnalisé…' }).tap();
+for (const iv of ['3m', '3M', '5J']) await refSection().getByRole('button', { name: new RegExp('^' + iv) }).tap();
+await refSection().getByRole('button', { name: 'Au-dessus' }).tap();
+await place(0, 'D4');
+await place(1, 'F4');
+const setNearest = async (on) => { if ((await page.getByRole('switch').isChecked()) !== on) await page.locator('label.switch').tap(); };
+await setNearest(false);
+console.log('ref error (La 440 only):', await page.getByRole('alert').textContent());
+await refSection().scrollIntoViewIfNeeded();
+await shot('15-ref-unreachable');
+await setNearest(true);
+console.log('ref error (any A):', JSON.stringify(await page.getByRole('alert').textContent()));
 
 // Offline: reload with the network cut, the service worker must serve the app.
 if (!base.includes('localhost:5173')) {

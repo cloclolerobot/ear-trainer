@@ -2,7 +2,7 @@
 
 import {
   type AnswerResult, type Note, type NoteVerdict, type Question,
-  checkAnswer, diatonicIndex, noteToString, frenchName, frequency, generateNextQuestion, referenceFor, referenceLabel,
+  checkAnswer, diatonicIndex, noteToString, frenchName, frequency, generateNextQuestion, referenceLabel, type Direction, type Interval,
 } from '../music';
 import type { Synth } from '../audio/synth';
 import type { StaffNote } from '../staff/staff';
@@ -22,6 +22,13 @@ export interface SessionCallbacks {
   onAnswer: (q: Question, correct: boolean) => void;
   onEnd: (results: SessionResult[]) => void;
   onQuit: () => void;
+}
+
+/** French phrase like "tierce mineure ascendante" (triton is masculine). */
+function intervalPhrase(iv: Interval, dir: Direction): string {
+  const masc = iv.id === 'TT';
+  const adj = dir === 'up' ? (masc ? 'ascendant' : 'ascendante') : (masc ? 'descendant' : 'descendante');
+  return `${iv.label.toLowerCase()} ${adj}`;
 }
 
 function verdictText(label: string, expected: Note, given: Note | null, v: NoteVerdict): HTMLElement {
@@ -60,7 +67,7 @@ export function renderSession(root: HTMLElement, settings: Settings, synth: Synt
     onChange: () => update(),
   });
 
-  const ref = () => referenceFor(question.notes[0], settings.nearestReference);
+  const ref = () => question.reference;
   const tone = (n: Note, at: number, duration = NOTE_DURATION) => ({ frequency: frequency(n), at, duration });
   /** The question's notes, one after the other, starting at `start`. */
   const sequence = (start: number) => question.notes.map((n, i) => tone(n, start + i * (NOTE_DURATION + 0.2)));
@@ -105,7 +112,10 @@ export function renderSession(root: HTMLElement, settings: Settings, synth: Synt
 
   function update() {
     // Test hook for scripts/screenshots.mjs (only with ?e2e in the URL).
-    if (location.search.includes('e2e')) root.dataset.answer = question.notes.map(noteToString).join(' ');
+    if (location.search.includes('e2e')) {
+      root.dataset.answer = question.notes.map(noteToString).join(' ');
+      root.dataset.reference = noteToString(question.reference);
+    }
     const n = results.length + (checked ? 0 : 1);
     progress.textContent = total > 0 ? `Question ${Math.min(n, total)} / ${total}` : `Question ${n}`;
     const good = results.filter((r) => r.correct).length;
@@ -139,13 +149,18 @@ export function renderSession(root: HTMLElement, settings: Settings, synth: Synt
 
     if (checked) {
       const verdicts = checked.verdicts;
-      const details = question.interval && question.direction
-        ? `Intervalle : ${question.interval.label.toLowerCase()} ${question.direction === 'up' ? 'ascendante' : 'descendante'} · référence : ${refName}`
-        : `Référence : ${refName}`;
+      const lines = [
+        question.refStep
+          ? `Du ${refName} à la ${single ? '' : '1re '}note : ${intervalPhrase(question.refStep.interval, question.refStep.direction)}`
+          : `Référence : ${refName}`,
+      ];
+      if (question.interval && question.direction) {
+        lines.push(`De la 1re à la 2e note : ${intervalPhrase(question.interval, question.direction)}`);
+      }
       feedback.replaceChildren(
         h('p', { class: `verdict ${checked.correct ? 'ok' : 'ko'}` }, checked.correct ? 'Bravo !' : 'Pas tout à fait…'),
         h('ul', {}, ...question.notes.map((note, i) => verdictText(longLabels[i], note, answer[i], verdicts[i]))),
-        h('p', { class: 'interval' }, details),
+        ...lines.map((l) => h('p', { class: 'interval' }, l)),
         h('div', { class: 'row' },
           ...question.notes.map((note) => h('button', { onclick: () => void playOne(note) }, `▶ ${frenchName(note)}`)),
           ...answer.map((a, i) => (a && verdicts[i] === 'wrong'

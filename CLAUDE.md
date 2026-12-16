@@ -12,6 +12,11 @@ Decisions:
   written note name (owner's request): this includes the session range.
 - Reference A: option `nearestReference` (default on): nearest A to the first
   note, tie (tritone) -> the A above; off -> always A4 = 440 Hz.
+- Optional intervals from the reference A to the first note (issue #1,
+  settings `refLevelId`/`refCustomIntervals`/`refDirection`, default 'none' =
+  free first note). When set, the generator picks the A too (any octave if
+  `nearestReference`, else A4 only): `Question.reference` and `refStep`.
+- `src/ui/intervalChooser.ts` is the shared levels/custom/direction picker.
 - Settings are saved to localStorage on every change.
 - Game modes: setting `noteCount` 1 or 2 (default 2). A `Question` holds
   `notes: Note[]`; `interval`/`direction` are null for one-note questions.

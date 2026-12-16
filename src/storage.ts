@@ -14,9 +14,20 @@ export interface Settings {
   direction: DirectionSetting;
   /** 0 = unlimited. */
   questionCount: number;
-  /** Reference A: nearest A to the first note (true) or always A4 = 440 Hz (false). */
+  /**
+   * Intervals from the reference A to the first note: a preset level id,
+   * 'custom', or NO_REF_LEVEL (no constraint: first note free in the range).
+   */
+  refLevelId: string;
+  refCustomIntervals: IntervalId[];
+  /** First note above ('up'), below ('down') the A, or both. */
+  refDirection: DirectionSetting;
+  /** Reference A: nearest A / any A that fits (true) or always A4 = 440 Hz (false). */
   nearestReference: boolean;
 }
+
+/** `refLevelId` value meaning "no constraint between the A and the first note". */
+export const NO_REF_LEVEL = 'none';
 
 export const DEFAULT_SETTINGS: Settings = {
   noteCount: 2,
@@ -26,6 +37,9 @@ export const DEFAULT_SETTINGS: Settings = {
   customIntervals: ['M2', 'M3', 'P5'],
   direction: 'both',
   questionCount: 10,
+  refLevelId: NO_REF_LEVEL,
+  refCustomIntervals: ['M2', 'm3', 'M3'],
+  refDirection: 'both',
   nearestReference: true,
 };
 

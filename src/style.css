@@ -130,3 +130,8 @@ button.ko { color: var(--ko); }
 .switch input:checked + .track::after { transform: translateX(22px); }
 .switch input:focus-visible + .track { outline: 2px solid var(--gold); outline-offset: 2px; }
 section .switch + .hint { margin: 6px 0 0; }
+
+h3 { font-size: 0.85rem; margin: 12px 0 6px; color: var(--muted); font-weight: 600; }
+h3[hidden], .segmented[hidden] { display: none; }
+.feedback .interval { margin: 2px 0; }
+.feedback .row { margin-top: 8px; }
