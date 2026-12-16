@@ -94,6 +94,30 @@ await page.getByRole('button', { name: 'Valider' }).tap();
 await shot('7-wrong');
 console.log('verdict 2:', await page.locator('.verdict').textContent(), '|', await page.locator('.score').textContent());
 
+// One-note mode: back to settings, choose "1 note", answer one right and one wrong.
+await page.getByRole('button', { name: '← Réglages' }).tap();
+await page.getByRole('button', { name: '1 note', exact: true }).tap();
+console.log('one-note: level section visible?', await page.getByRole('heading', { name: 'Niveau' }).isVisible());
+await shot('9-settings-one-note');
+await page.getByRole('button', { name: 'Commencer' }).tap();
+await page.waitForSelector('svg.staff');
+let [single] = (await page.locator('#app').getAttribute('data-answer')).split(' ');
+console.log('one-note question 1:', single, '| buttons:', (await page.locator('.listen button').allTextContents()).join(' | '));
+await shot('10-one-note-question');
+await place(0, single);
+await page.getByRole('button', { name: 'Valider' }).tap();
+console.log('one-note verdict 1:', await page.locator('.verdict').textContent());
+await shot('11-one-note-correct');
+await page.getByRole('button', { name: 'Question suivante' }).tap();
+[single] = (await page.locator('#app').getAttribute('data-answer')).split(' ');
+await press(0, parse(single).d + 2); await page.mouse.up();
+await page.getByRole('button', { name: 'Valider' }).tap();
+console.log('one-note question 2:', single, '| verdict:', await page.locator('.verdict').textContent(), '|', await page.locator('.score').textContent());
+await shot('12-one-note-wrong');
+await page.getByRole('button', { name: '← Réglages' }).tap();
+await page.reload();
+console.log('one-note mode kept after reload:', await page.getByRole('button', { name: '1 note', exact: true }).getAttribute('aria-pressed'));
+
 // Offline: reload with the network cut, the service worker must serve the app.
 if (!base.includes('localhost:5173')) {
   await page.goto(base);

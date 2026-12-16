@@ -19,7 +19,7 @@ function startSession(settings: Settings) {
   synth.unlock(); // we are inside the tap on "Commencer": allowed to start audio
   saveStats({ ...loadStats(), sessions: loadStats().sessions + 1 });
   renderSession(root, settings, synth, {
-    onAnswer: (q, correct) => saveStats(recordAnswer(loadStats(), q.interval.id, correct)),
+    onAnswer: (q, correct) => saveStats(recordAnswer(loadStats(), q.interval?.id ?? null, correct)),
     onEnd: (results) => renderSummary(root, results, () => startSession(settings), showSettings),
     onQuit: showSettings,
   });

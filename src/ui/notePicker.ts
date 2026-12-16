@@ -1,5 +1,5 @@
 /**
- * Choosing two notes on a staff: the staff widget plus a bar to select which
+ * Choosing one or two notes on a staff: the staff widget plus a bar to select which
  * note is being edited and its accidental (♭ ♮ ♯). Used to answer questions
  * and to set the session range: the app never asks to type or pick a note name.
  */
@@ -8,37 +8,40 @@ import { type Accidental, type Note, frenchName, noteFromDiatonic } from '../mus
 import { StaffView, type StaffNote } from '../staff/staff';
 import { h } from './dom';
 
-export type NotePair = [Note | null, Note | null];
+/** One entry per staff column; null = not placed yet. */
+export type NoteValues = (Note | null)[];
 
 export interface NotePickerOptions {
   /** Displayed range, as diatonic indexes. */
   low: number;
   high: number;
-  columnLabels: [string, string];
+  /** One label per column (1 or 2 columns). */
+  columnLabels: string[];
   /** Short names for the selection buttons, e.g. ['1re', '2e']. */
-  slotLabels: [string, string];
-  values?: NotePair;
-  onChange?: (values: NotePair) => void;
+  slotLabels: string[];
+  values?: NoteValues;
+  onChange?: (values: NoteValues) => void;
 }
 
 const ACCIDENTALS: [Accidental, string, string][] = [[-1, '♭', 'Bémol'], [0, '♮', 'Bécarre'], [1, '♯', 'Dièse']];
 
 export class NotePicker {
   readonly el: HTMLElement;
-  values: NotePair;
-  selected: 0 | 1 = 0;
+  values: NoteValues;
+  selected = 0;
   private staff: StaffView;
   private bar: HTMLElement;
   private locked = false;
 
   constructor(private options: NotePickerOptions) {
-    this.values = options.values ?? [null, null];
+    this.values = options.values ?? this.empty();
     const staffBox = h('div', { class: 'staff-box' });
-    this.bar = h('div', { class: 'acc-bar' });
+    this.bar = h('div', { class: `acc-bar slots-${options.columnLabels.length}` });
     this.el = h('div', { class: 'note-picker' }, staffBox, this.bar);
     this.staff = new StaffView(staffBox, {
       low: options.low,
       high: options.high,
+      columns: options.columnLabels.length as 1 | 2,
       columnLabels: options.columnLabels,
       onPlace: (column, d) => {
         this.values[column] = noteFromDiatonic(d, this.values[column]?.accidental ?? 0);
@@ -49,9 +52,13 @@ export class NotePicker {
     this.render();
   }
 
+  private empty(): NoteValues {
+    return this.options.columnLabels.map(() => null);
+  }
+
   /** Reset to new values (unlocks the picker). */
-  reset(values: NotePair = [null, null]): void {
-    this.values = values;
+  reset(values?: NoteValues): void {
+    this.values = values ?? this.empty();
     this.selected = 0;
     this.locked = false;
     this.render();
@@ -65,7 +72,7 @@ export class NotePicker {
   }
 
   get complete(): boolean {
-    return this.values[0] !== null && this.values[1] !== null;
+    return this.values.every((v) => v !== null);
   }
 
   private changed(): void {
@@ -84,13 +91,12 @@ export class NotePicker {
     this.staff.setInteractive(!this.locked);
     this.bar.hidden = this.locked;
     if (this.locked) return;
-    this.staff.setNotes(([0, 1] as const).flatMap((c) => {
-      const note = this.values[c];
-      return note ? [{ note, column: c, style: c === this.selected ? 'selected' : 'placed' } as StaffNote] : [];
-    }));
+    const multi = this.values.length > 1;
+    this.staff.setNotes(this.values.flatMap((note, c) =>
+      note ? [{ note, column: c, style: multi && c === this.selected ? 'selected' : 'placed' } as StaffNote] : []));
     const sel = this.values[this.selected];
     this.bar.replaceChildren(
-      ...([0, 1] as const).map((c) => h('button', {
+      ...this.values.map((_, c) => h('button', {
         class: `slot${this.selected === c ? ' on' : ''}`,
         disabled: !this.values[c],
         'aria-label': `Sélectionner : ${this.options.columnLabels[c]}`,

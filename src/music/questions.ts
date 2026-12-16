@@ -1,4 +1,7 @@
-/** Question generation: a pair of notes inside a range, separated by an allowed interval. */
+/**
+ * Question generation: one note inside a range, or a pair of notes inside a
+ * range separated by an allowed interval.
+ */
 
 import { type Direction, type Interval, type IntervalId, getInterval, transpose } from './intervals';
 import { type Note, midi, noteFromMidi } from './notes';
@@ -6,19 +9,26 @@ import { type Note, midi, noteFromMidi } from './notes';
 export type DirectionSetting = 'up' | 'down' | 'both';
 
 export interface QuestionSettings {
+  /** How many notes to find: 1 (a single note) or 2 (two notes an allowed interval apart). Default 2. */
+  noteCount?: 1 | 2;
   /** Lowest allowed note (inclusive). */
   low: Note;
   /** Highest allowed note (inclusive). */
   high: Note;
+  /** Allowed intervals and direction (two-note mode only). */
   intervals: IntervalId[];
   direction: DirectionSetting;
 }
 
+/**
+ * The notes to find, in playing order. With two notes, `interval` and
+ * `direction` describe the step from the first to the second; with one note
+ * they are null.
+ */
 export interface Question {
-  first: Note;
-  second: Note;
-  interval: Interval;
-  direction: Direction;
+  notes: Note[];
+  interval: Interval | null;
+  direction: Direction | null;
 }
 
 export type Random = () => number;
@@ -71,8 +81,20 @@ export function generateQuestion(settings: QuestionSettings, random: Random = Ma
   const chosen = pick(options, random);
   const first = noteFromMidi(chosen.firstMidi, random() < 0.5 ? 'sharp' : 'flat');
   const second = simplify(transpose(first, chosen.interval, chosen.direction), chosen.direction);
-  return { first, second, interval: chosen.interval, direction: chosen.direction };
+  return { notes: [first, second], interval: chosen.interval, direction: chosen.direction };
 }
+
+/** One-note question: a pitch drawn uniformly in the range (intervals do not apply). */
+export function generateSingleNote(settings: Pick<QuestionSettings, 'low' | 'high'>, random: Random = Math.random): Question {
+  const lo = midi(settings.low);
+  const hi = midi(settings.high);
+  if (hi < lo) throw new Error('Empty range');
+  const m = lo + Math.floor(random() * (hi - lo + 1));
+  return { notes: [noteFromMidi(m, random() < 0.5 ? 'sharp' : 'flat')], interval: null, direction: null };
+}
+
+const samePitches = (a: Question, b: Question) =>
+  a.notes.length === b.notes.length && a.notes.every((n, i) => midi(n) === midi(b.notes[i]));
 
 /** E#, B#, Cb and Fb are correct but unusual for a player: respell them as naturals. */
 export function simplify(note: Note, direction: Direction): Note {
@@ -87,10 +109,9 @@ export function generateNextQuestion(
   previous: Question | null,
   random: Random = Math.random,
 ): Question {
-  let q = generateQuestion(settings, random);
-  for (let i = 0; i < 5 && previous && midi(q.first) === midi(previous.first) && midi(q.second) === midi(previous.second); i++) {
-    q = generateQuestion(settings, random);
-  }
+  const gen = () => (settings.noteCount === 1 ? generateSingleNote(settings, random) : generateQuestion(settings, random));
+  let q = gen();
+  for (let i = 0; i < 5 && previous && samePitches(q, previous); i++) q = gen();
   return q;
 }
 
@@ -105,6 +126,10 @@ export type RangeCheck =
  */
 export function checkRange(settings: QuestionSettings): RangeCheck {
   const span = midi(settings.high) - midi(settings.low);
+  if (settings.noteCount === 1) {
+    // One note: only the range matters.
+    return span > 0 ? { ok: true, span, unusable: [] } : { ok: false, reason: 'order', span, minSpan: 1 };
+  }
   const sizes = settings.intervals.map((id) => getInterval(id).semitones);
   const minSpan = sizes.length ? Math.min(...sizes) : 0;
   if (span <= 0) return { ok: false, reason: 'order', span, minSpan };

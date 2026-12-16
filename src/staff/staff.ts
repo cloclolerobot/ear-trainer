@@ -2,8 +2,8 @@
  * Custom SVG treble-clef staff with tap/drag-to-place notes.
  *
  * Positions are diatonic indexes (see music/notes.ts): E4 (bottom line) = 30,
- * F5 (top line) = 38. The staff has two columns, one per note: touching the
- * left half edits note 1, the right half edits note 2. While the finger is
+ * F5 (top line) = 38. The staff has one column per note (1 or 2): touching
+ * a column edits that note. While the finger is
  * down a ghost note follows it, with its name; lifting the finger places it.
  */
 
@@ -19,8 +19,8 @@ const S = 26;
 const STEP = S / 2;
 const WIDTH = 360;
 const CLEF_X = 8;
-const COLUMN_X = [165, 285];
-const COLUMN_SPLIT = 225;
+/** Left edge of the note area (the clef is on the left of it). */
+const AREA_X = 95;
 const PAD_TOP = 40;
 const PAD_BOTTOM = 46;
 const GLYPH_SCALE = S / glyphs.STAFF_SPACE_UNITS;
@@ -30,7 +30,7 @@ export type NoteStyle = 'placed' | 'selected' | 'correct' | 'wrong' | 'answer';
 
 export interface StaffNote {
   note: Note;
-  column: 0 | 1;
+  column: number;
   style: NoteStyle;
   /** Horizontal shift, to show a correction next to a wrong note. */
   dx?: number;
@@ -39,10 +39,12 @@ export interface StaffNote {
 export interface StaffOptions {
   low: number;
   high: number;
-  /** Labels under the two columns. */
-  columnLabels?: [string, string];
+  /** Number of note columns (1 or 2). Default 2. */
+  columns?: 1 | 2;
+  /** Labels under the columns. */
+  columnLabels?: string[];
   /** Called when the user lifts the finger on a position. */
-  onPlace?: (column: 0 | 1, diatonic: number) => void;
+  onPlace?: (column: number, diatonic: number) => void;
 }
 
 function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number> = {}): SVGElementTagNameMap[K] {
@@ -59,7 +61,7 @@ export class StaffView {
   private ghostLayer: SVGGElement;
   private notes: StaffNote[] = [];
   private interactive = true;
-  private dragColumn: 0 | 1 | null = null;
+  private dragColumn: number | null = null;
   private dragPos: number | null = null;
 
   constructor(parent: HTMLElement, private options: StaffOptions) {
@@ -93,6 +95,22 @@ export class StaffView {
     if (!on) this.clearGhost();
   }
 
+  private get columns(): number {
+    return this.options.columns ?? 2;
+  }
+
+  /** Horizontal bounds [x0, x1] of a column's touch area. */
+  private bounds(c: number): [number, number] {
+    const w = (WIDTH - AREA_X) / this.columns;
+    return [AREA_X + c * w, AREA_X + (c + 1) * w];
+  }
+
+  /** Where a column's notes are drawn (a bit right of center, to leave room for accidentals). */
+  private colX(c: number): number {
+    const [x0, x1] = this.bounds(c);
+    return (x0 + x1) / 2 + 5;
+  }
+
   private y(d: number): number {
     return PAD_TOP + (this.top - d) * STEP;
   }
@@ -103,13 +121,11 @@ export class StaffView {
     this.svg.dataset.top = String(this.top); // used by the screenshot script
     this.svg.replaceChildren();
     // Column backgrounds (touch areas), behind everything.
-    for (const c of [0, 1] as const) {
-      const x0 = c === 0 ? 95 : COLUMN_SPLIT;
-      this.svg.appendChild(el('rect', {
-        class: `column column-${c}`, x: x0, y: 0, width: (c === 0 ? COLUMN_SPLIT : WIDTH) - x0, height,
-      }));
-      const label = el('text', { class: 'column-label', x: COLUMN_X[c], y: height - 4, 'text-anchor': 'middle' });
-      label.textContent = (this.options.columnLabels ?? ['1re note', '2e note'])[c];
+    for (let c = 0; c < this.columns; c++) {
+      const [x0, x1] = this.bounds(c);
+      this.svg.appendChild(el('rect', { class: `column column-${c}`, x: x0, y: 0, width: x1 - x0, height }));
+      const label = el('text', { class: 'column-label', x: this.colX(c), y: height - 4, 'text-anchor': 'middle' });
+      label.textContent = this.options.columnLabels?.[c] ?? '';
       this.svg.appendChild(label);
     }
     for (let d = BOTTOM_LINE; d <= TOP_LINE; d += 2) {
@@ -155,7 +171,7 @@ export class StaffView {
   private drawNotes(): void {
     this.notesLayer.replaceChildren();
     for (const n of this.notes) {
-      this.notesLayer.appendChild(this.drawNoteGroup(n.note, COLUMN_X[n.column] + (n.dx ?? 0), `note ${n.style}`));
+      this.notesLayer.appendChild(this.drawNoteGroup(n.note, this.colX(n.column) + (n.dx ?? 0), `note ${n.style}`));
     }
   }
 
@@ -170,13 +186,12 @@ export class StaffView {
     if (this.dragColumn === null || this.dragPos === null) return;
     const c = this.dragColumn;
     const y = this.y(this.dragPos);
-    const x0 = c === 0 ? 95 : COLUMN_SPLIT;
-    const x1 = c === 0 ? COLUMN_SPLIT : WIDTH;
+    const [x0, x1] = this.bounds(c);
     this.ghostLayer.appendChild(el('rect', { class: 'ghost-band', x: x0, y: y - STEP / 2, width: x1 - x0, height: STEP }));
     const existing = this.notes.find((n) => n.column === c);
     const ghostNote = noteFromDiatonic(this.dragPos, existing?.note.accidental ?? 0);
-    this.ghostLayer.appendChild(this.drawNoteGroup(ghostNote, COLUMN_X[c], 'note ghost-note'));
-    const label = el('text', { class: 'ghost-label', x: COLUMN_X[c], y: Math.max(22, Math.min(y - 22, this.y(this.top) + 14)), 'text-anchor': 'middle' });
+    this.ghostLayer.appendChild(this.drawNoteGroup(ghostNote, this.colX(c), 'note ghost-note'));
+    const label = el('text', { class: 'ghost-label', x: this.colX(c), y: Math.max(22, Math.min(y - 22, this.y(this.top) + 14)), 'text-anchor': 'middle' });
     label.textContent = frenchName(ghostNote);
     this.ghostLayer.appendChild(label);
   }
@@ -198,10 +213,10 @@ export class StaffView {
   private onDown = (ev: PointerEvent): void => {
     if (!this.interactive) return;
     const p = this.toLocal(ev);
-    if (p.x < 95) return; // clef area
+    if (p.x < AREA_X) return; // clef area
     ev.preventDefault();
     this.svg.setPointerCapture(ev.pointerId);
-    this.dragColumn = p.x < COLUMN_SPLIT ? 0 : 1;
+    this.dragColumn = Math.min(this.columns - 1, Math.floor(((p.x - AREA_X) / (WIDTH - AREA_X)) * this.columns));
     this.dragPos = this.posAt(p.y);
     this.drawGhost();
   };

@@ -1,4 +1,4 @@
-/** Exercise screen: listen, place two notes on the staff, check, next. */
+/** Exercise screen: listen, place one or two notes on the staff, check, next. */
 
 import {
   type AnswerResult, type Note, type NoteVerdict, type Question,
@@ -35,39 +35,42 @@ function verdictText(label: string, expected: Note, given: Note | null, v: NoteV
 
 export function renderSession(root: HTMLElement, settings: Settings, synth: Synth, cb: SessionCallbacks): void {
   const qs = questionSettings(settings);
+  const single = settings.noteCount === 1;
   const total = settings.questionCount;
   const results: SessionResult[] = [];
   let question: Question = generateNextQuestion(qs, null);
   let checked: AnswerResult | null = null;
 
+  /** Labels per note: ["la note"] or ["1re", "2e"]. */
+  const longLabels = single ? ['La note'] : ['1re note', '2e note'];
+  const shortLabels = single ? ['Note'] : ['1re', '2e'];
+
   const progress = h('span', { class: 'progress' });
   const score = h('span', { class: 'score' });
   const hint = h('p', { class: 'hint' });
-  const listen = h('div', { class: 'listen' });
+  const listen = h('div', { class: `listen listen-${single ? 1 : 2}` });
   const feedback = h('div', { class: 'feedback', 'aria-live': 'polite' });
   const actionBtn = h('button', { class: 'primary big' });
 
   const picker = new NotePicker({
     low: diatonicIndex(qs.low),
     high: diatonicIndex(qs.high),
-    columnLabels: ['1re note', '2e note'],
-    slotLabels: ['1re', '2e'],
+    columnLabels: longLabels,
+    slotLabels: shortLabels,
     onChange: () => update(),
   });
 
-  const ref = () => referenceFor(question.first, settings.nearestReference);
+  const ref = () => referenceFor(question.notes[0], settings.nearestReference);
   const tone = (n: Note, at: number, duration = NOTE_DURATION) => ({ frequency: frequency(n), at, duration });
-  const playAll = () => synth.play([
-    tone(ref(), 0, 1.0),
-    tone(question.first, 1.9),
-    tone(question.second, 1.9 + NOTE_DURATION + 0.2),
-  ]);
+  /** The question's notes, one after the other, starting at `start`. */
+  const sequence = (start: number) => question.notes.map((n, i) => tone(n, start + i * (NOTE_DURATION + 0.2)));
+  const playAll = () => synth.play([tone(ref(), 0, 1.0), ...sequence(1.9)]);
   const playRef = () => synth.play([tone(ref(), 0, 1.2)]);
-  const playNotes = () => synth.play([tone(question.first, 0), tone(question.second, NOTE_DURATION + 0.2)]);
+  const playNotes = () => synth.play(sequence(0));
   const playOne = (n: Note) => synth.play([tone(n, 0)]);
 
   function validate() {
-    checked = checkAnswer(question, picker.values[0], picker.values[1]);
+    checked = checkAnswer(question, picker.values);
     results.push({ question, correct: checked.correct });
     cb.onAnswer(question, checked.correct);
     void playNotes();
@@ -88,24 +91,21 @@ export function renderSession(root: HTMLElement, settings: Settings, synth: Synt
   }
 
   function staffNotes(): StaffNote[] {
-    const out: StaffNote[] = [];
-    for (const c of [0, 1] as const) {
+    if (!checked) return [];
+    const verdicts = checked.verdicts;
+    return question.notes.flatMap((expected, c) => {
       const given = picker.values[c];
-      const expected = c === 0 ? question.first : question.second;
-      if (!checked) continue;
-      const v = c === 0 ? checked.first : checked.second;
-      if (v !== 'wrong') out.push({ note: given!, column: c, style: 'correct' });
-      else {
-        if (given) out.push({ note: given, column: c, style: 'wrong', dx: -34 });
-        out.push({ note: expected, column: c, style: 'answer', dx: given ? 30 : 0 });
-      }
-    }
-    return out;
+      if (verdicts[c] !== 'wrong') return [{ note: given!, column: c, style: 'correct' } as StaffNote];
+      const out: StaffNote[] = [];
+      if (given) out.push({ note: given, column: c, style: 'wrong', dx: -34 });
+      out.push({ note: expected, column: c, style: 'answer', dx: given ? 30 : 0 });
+      return out;
+    });
   }
 
   function update() {
     // Test hook for scripts/screenshots.mjs (only with ?e2e in the URL).
-    if (location.search.includes('e2e')) root.dataset.answer = `${noteToString(question.first)} ${noteToString(question.second)}`;
+    if (location.search.includes('e2e')) root.dataset.answer = question.notes.map(noteToString).join(' ');
     const n = results.length + (checked ? 0 : 1);
     progress.textContent = total > 0 ? `Question ${Math.min(n, total)} / ${total}` : `Question ${n}`;
     const good = results.filter((r) => r.correct).length;
@@ -114,33 +114,43 @@ export function renderSession(root: HTMLElement, settings: Settings, synth: Synt
     const answer = picker.values;
     const sel = answer[picker.selected];
     hint.hidden = !!checked;
-    hint.textContent = !answer[0] && !answer[1]
-      ? 'Touche la portée à gauche pour la 1re note, à droite pour la 2e. Glisse le doigt pour ajuster.'
-      : `Altération de la ${picker.selected === 0 ? '1re' : '2e'} note${sel ? ` (${frenchName(sel)})` : ''} :`;
+    hint.textContent = answer.every((a) => !a)
+      ? (single
+        ? 'Touche la portée pour placer la note. Glisse le doigt pour ajuster.'
+        : 'Touche la portée à gauche pour la 1re note, à droite pour la 2e. Glisse le doigt pour ajuster.')
+      : `Altération de ${single ? 'la note' : `la ${shortLabels[picker.selected]} note`}${sel ? ` (${frenchName(sel)})` : ''} :`;
 
     const playBtn = (label: string, aria: string, fn: () => void) =>
       h('button', { 'aria-label': aria, onclick: fn }, h('span', { class: 'play-icon' }, '▶'), label);
-    listen.replaceChildren(
-      playBtn('Tout', 'Tout réécouter', () => void playAll()),
-      playBtn(referenceLabel(ref()), `Écouter le ${referenceLabel(ref())}`, () => void playRef()),
-      playBtn('1re', 'Écouter la 1re note', () => void playOne(question.first)),
-      playBtn('2e', 'Écouter la 2e note', () => void playOne(question.second)),
-      playBtn('1+2', 'Écouter les 2 notes', () => void playNotes()),
-    );
+    const refName = referenceLabel(ref());
+    listen.replaceChildren(...(single
+      ? [
+        playBtn('Tout', 'Tout réécouter', () => void playAll()),
+        playBtn(refName, `Écouter le ${refName}`, () => void playRef()),
+        playBtn('La note', 'Écouter la note', () => void playNotes()),
+      ]
+      : [
+        playBtn('Tout', 'Tout réécouter', () => void playAll()),
+        playBtn(refName, `Écouter le ${refName}`, () => void playRef()),
+        playBtn('1re', 'Écouter la 1re note', () => void playOne(question.notes[0])),
+        playBtn('2e', 'Écouter la 2e note', () => void playOne(question.notes[1])),
+        playBtn('1+2', 'Écouter les 2 notes', () => void playNotes()),
+      ]));
 
     if (checked) {
-      const ivName = `${question.interval.label.toLowerCase()} ${question.direction === 'up' ? 'ascendante' : 'descendante'}`;
+      const verdicts = checked.verdicts;
+      const details = question.interval && question.direction
+        ? `Intervalle : ${question.interval.label.toLowerCase()} ${question.direction === 'up' ? 'ascendante' : 'descendante'} · référence : ${refName}`
+        : `Référence : ${refName}`;
       feedback.replaceChildren(
         h('p', { class: `verdict ${checked.correct ? 'ok' : 'ko'}` }, checked.correct ? 'Bravo !' : 'Pas tout à fait…'),
-        h('ul', {},
-          verdictText('1re note', question.first, answer[0], checked.first),
-          verdictText('2e note', question.second, answer[1], checked.second)),
-        h('p', { class: 'interval' }, `Intervalle : ${ivName} · référence : ${referenceLabel(ref())}`),
+        h('ul', {}, ...question.notes.map((note, i) => verdictText(longLabels[i], note, answer[i], verdicts[i]))),
+        h('p', { class: 'interval' }, details),
         h('div', { class: 'row' },
-          h('button', { onclick: () => void playOne(question.first) }, `▶ ${frenchName(question.first)}`),
-          h('button', { onclick: () => void playOne(question.second) }, `▶ ${frenchName(question.second)}`),
-          answer[0] && checked.first === 'wrong' ? h('button', { class: 'ko', onclick: () => void playOne(answer[0]!) }, `▶ ta 1re (${frenchName(answer[0]!)})`) : null,
-          answer[1] && checked.second === 'wrong' ? h('button', { class: 'ko', onclick: () => void playOne(answer[1]!) }, `▶ ta 2e (${frenchName(answer[1]!)})`) : null),
+          ...question.notes.map((note) => h('button', { onclick: () => void playOne(note) }, `▶ ${frenchName(note)}`)),
+          ...answer.map((a, i) => (a && verdicts[i] === 'wrong'
+            ? h('button', { class: 'ko', onclick: () => void playOne(a) }, `▶ ${single ? 'ta note' : `ta ${shortLabels[i]}`} (${frenchName(a)})`)
+            : null))),
       );
       actionBtn.textContent = total > 0 && results.length >= total ? 'Voir le résultat' : 'Question suivante';
       (actionBtn as HTMLButtonElement).disabled = false;

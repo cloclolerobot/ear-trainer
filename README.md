@@ -1,14 +1,16 @@
 # ear-trainer
 
-Ear training web app (French UI): listen to a reference A (440 Hz), then two
-notes, and place both notes on a treble-clef staff. Built for phones, runs in
+Ear training web app (French UI): listen to a reference A, then one or two
+notes, and place them on a treble-clef staff. Built for phones, runs in
 the browser, nothing to install.
 
 Live: https://cloclolerobot.github.io/ear-trainer/
 
 ## How it works
 
-- **Settings**: range, set by placing the lowest and highest note on a staff
+- **Settings**: number of notes to find ("1 note" or "2 notes"; in one-note
+  mode a single note is drawn anywhere in the range, and the interval settings
+  are hidden since they do not apply), range, set by placing the lowest and highest note on a staff
   (same gesture as answering; never a typed or listed note name), level (preset interval sets or
   a custom selection among the 12 intervals up to the octave), direction
   (ascending, descending, both), number of questions (10, 20, unlimited).
@@ -17,10 +19,10 @@ Live: https://cloclolerobot.github.io/ear-trainer/
   the A (440 Hz × 2^k) nearest to the first note; on a tie (first note a
   tritone from two A's, i.e. D♯/E♭) the A above is used. With it off, the
   reference is always A4 = 440 Hz. Buttons replay
-  everything, the A (labelled with its frequency, e.g. "La 220"), the 1st note,
-  the 2nd note, or both notes.
-- **Answer**: touch the left half of the staff for note 1, the right half for
-  note 2; slide the finger to adjust (a ghost note and its name follow the
+  everything, the A (labelled with its frequency, e.g. "La 220"), and the
+  note(s): 1st, 2nd or both in two-note mode, "La note" in one-note mode.
+- **Answer**: touch the staff (with two notes: left half for note 1, right
+  half for note 2); slide the finger to adjust (a ghost note and its name follow the
   finger), lift to place. Accidental buttons (♭ ♮ ♯) apply to the selected note.
 - **Check**: each note is right if it has the right pitch (an enharmonic
   spelling such as Sol♭ for Fa♯ is accepted, since the ear cannot tell them
@@ -40,7 +42,9 @@ the code uses scientific numbering (C4 = middle C, A4 = 440 Hz).
 
 - `src/music/`: pure music logic, no DOM (notes, MIDI, frequencies, intervals
   and their spelling, levels, question generation, answer checking), unit
-  tested in `music.test.ts`.
+  tested in `music.test.ts`. A question is a list of notes (`notes: Note[]`,
+  one or two today) plus the interval for two-note questions, so longer
+  melodies can be added later.
 - `src/audio/synth.ts`: Web Audio synthesizer (a few harmonics, soft envelope,
   equal temperament).
 - `src/staff/`: custom SVG treble staff with tap/drag-to-place notes. Glyphs

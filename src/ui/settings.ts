@@ -15,6 +15,7 @@ const RANGE_STAFF_HIGH = 44;
 export function questionSettings(s: Settings): QuestionSettings {
   const level = PRESET_LEVELS.find((l) => l.id === s.levelId);
   return {
+    noteCount: s.noteCount,
     low: parseNote(s.low),
     high: parseNote(s.high),
     intervals: s.levelId === CUSTOM_LEVEL_ID || !level ? s.customIntervals : level.intervals,
@@ -50,6 +51,10 @@ export function renderSettings(
   const customBox = h('div', { class: 'interval-grid' });
   const dirBox = h('div', { class: 'segmented' });
   const countBox = h('div', { class: 'segmented' });
+  const modeBox = h('div', { class: 'segmented' });
+  const modeHint = h('p', { class: 'hint' });
+  const levelSection = h('section', {});
+  const dirSection = h('section', {});
   const refToggle = h('input', {
     type: 'checkbox', role: 'switch', id: 'nearest-ref',
     onchange: (e: Event) => { s.nearestReference = (e.target as HTMLInputElement).checked; update(); },
@@ -88,9 +93,17 @@ export function renderSettings(
     const dirs: [DirectionSetting, string][] = [['up', 'Montant'], ['down', 'Descendant'], ['both', 'Les deux']];
     dirBox.replaceChildren(...dirs.map(([v, label]) =>
       h('button', { class: s.direction === v ? 'on' : '', onclick: () => { s.direction = v; update(); } }, label)));
+    const modes: [1 | 2, string][] = [[1, '1 note'], [2, '2 notes']];
+    modeBox.replaceChildren(...modes.map(([v, label]) =>
+      h('button', { class: s.noteCount === v ? 'on' : '', 'aria-pressed': s.noteCount === v ? 'true' : 'false', onclick: () => { s.noteCount = v; update(); } }, label)));
+    modeHint.textContent = s.noteCount === 1
+      ? 'Après le La, une seule note est jouée : place-la sur la portée. Les intervalles ne servent pas dans ce mode.'
+      : 'Après le La, deux notes sont jouées, séparées par un des intervalles choisis.';
+    levelSection.hidden = s.noteCount === 1;
+    dirSection.hidden = s.noteCount === 1;
     refToggle.checked = s.nearestReference;
     refHint.textContent = s.nearestReference
-      ? 'Le La joué est celui (La 220, La 440, La 880…) qui est le plus proche de la 1re note.'
+      ? 'Le La joué est celui (La 220, La 440, La 880…) qui est le plus proche de la (1re) note.'
       : 'Le La joué est toujours le La 440.';
     const counts: [number, string][] = [[10, '10'], [20, '20'], [0, 'Illimité']];
     countBox.replaceChildren(...counts.map(([v, label]) =>
@@ -133,7 +146,8 @@ export function renderSettings(
   root.replaceChildren(
     h('main', { class: 'screen settings' },
       h('h1', {}, 'Oreille musicale'),
-      h('p', { class: 'intro' }, 'Écoute un La de référence, puis deux notes, et place-les sur la portée.'),
+      h('p', { class: 'intro' }, 'Écoute un La de référence, puis une ou deux notes, et place-les sur la portée.'),
+      h('section', {}, h('h2', {}, 'Nombre de notes à trouver'), modeBox, modeHint),
       h('section', {},
         h('h2', {}, 'Tessiture'),
         h('p', { class: 'hint' }, 'Place la note la plus grave à gauche et la plus aiguë à droite.'),
@@ -141,8 +155,8 @@ export function renderSettings(
         rangeInfo,
         rangeError,
         warning),
-      h('section', {}, h('h2', {}, 'Niveau'), levelList, customBox),
-      h('section', {}, h('h2', {}, 'Sens des intervalles'), dirBox),
+      (levelSection.append(h('h2', {}, 'Niveau'), levelList, customBox), levelSection),
+      (dirSection.append(h('h2', {}, 'Sens des intervalles'), dirBox), dirSection),
       h('section', {}, h('h2', {}, 'Nombre de questions'), countBox),
       h('section', {},
         h('h2', {}, 'Note de référence'),

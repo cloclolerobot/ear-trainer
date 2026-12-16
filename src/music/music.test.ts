@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   INTERVALS, PRESET_LEVELS, canGenerate, checkAnswer, diatonicIndex, frenchName, frequency,
-  checkRange, generateQuestion, getInterval, referenceA, referenceFor, referenceLabel, midi, midiToFrequency, noteFromDiatonic, noteFromMidi,
+  checkRange, generateNextQuestion, generateQuestion, generateSingleNote, getInterval, referenceA, referenceFor, referenceLabel, midi, midiToFrequency, noteFromDiatonic, noteFromMidi,
   noteToString, parseNote, transpose, semitonesBetween, type QuestionSettings,
 } from './index';
 
@@ -116,16 +116,18 @@ describe('question generation', () => {
     const seen = new Set<string>();
     for (let i = 0; i < 2000; i++) {
       const q = generateQuestion(base, random);
-      for (const note of [q.first, q.second]) {
+      expect(q.notes).toHaveLength(2);
+      const [first, second] = q.notes;
+      for (const note of q.notes) {
         expect(midi(note)).toBeGreaterThanOrEqual(60);
         expect(midi(note)).toBeLessThanOrEqual(84);
       }
-      expect(['M3', 'P5']).toContain(q.interval.id);
-      const delta = midi(q.second) - midi(q.first);
-      expect(Math.abs(delta)).toBe(q.interval.semitones);
+      expect(['M3', 'P5']).toContain(q.interval!.id);
+      const delta = midi(second) - midi(first);
+      expect(Math.abs(delta)).toBe(q.interval!.semitones);
       expect(Math.sign(delta)).toBe(q.direction === 'up' ? 1 : -1);
-      seen.add(`${q.interval.id}:${q.direction}`);
-      expect(['E#', 'B#', 'Cb', 'Fb']).not.toContain(noteToString(q.second).slice(0, 2));
+      seen.add(`${q.interval!.id}:${q.direction}`);
+      expect(['E#', 'B#', 'Cb', 'Fb']).not.toContain(noteToString(second).slice(0, 2));
     }
     expect(seen.size).toBe(4);
   });
@@ -141,7 +143,7 @@ describe('question generation', () => {
   it('covers the whole range', () => {
     const random = seeded(7);
     const firsts = new Set<number>();
-    for (let i = 0; i < 3000; i++) firsts.add(midi(generateQuestion({ ...base, intervals: ['m2'] }, random).first));
+    for (let i = 0; i < 3000; i++) firsts.add(midi(generateQuestion({ ...base, intervals: ['m2'] }, random).notes[0]));
     expect(firsts.size).toBe(25); // C4..C6, every pitch can start a m2 up or down
   });
 
@@ -160,21 +162,79 @@ describe('question generation', () => {
   });
 });
 
+describe('one-note mode', () => {
+  const single: QuestionSettings = { noteCount: 1, low: n('C4'), high: n('G4'), intervals: [], direction: 'both' };
+
+  it('draws one note per question, anywhere in the range', () => {
+    const random = seeded(3);
+    const seen = new Set<number>();
+    for (let i = 0; i < 1000; i++) {
+      const q = generateNextQuestion(single, null, random);
+      expect(q.notes).toHaveLength(1);
+      expect(q.interval).toBeNull();
+      expect(q.direction).toBeNull();
+      const m = midi(q.notes[0]);
+      expect(m).toBeGreaterThanOrEqual(60);
+      expect(m).toBeLessThanOrEqual(67);
+      seen.add(m);
+    }
+    expect(seen.size).toBe(8); // C4..G4, both ends included
+  });
+
+  it('ignores the intervals', () => {
+    // No interval chosen and a range too small for any: still fine with one note.
+    const narrow = { ...single, high: n('C#4'), intervals: ['P8'] as QuestionSettings['intervals'] };
+    expect(checkRange(narrow)).toMatchObject({ ok: true });
+    expect(checkRange({ ...single, intervals: [] })).toMatchObject({ ok: true });
+    expect(generateSingleNote(narrow, seeded(1)).notes).toHaveLength(1);
+  });
+
+  it('still requires low < high', () => {
+    expect(checkRange({ ...single, high: n('C4') })).toMatchObject({ ok: false, reason: 'order' });
+    expect(checkRange({ ...single, low: n('G4'), high: n('C4') })).toMatchObject({ ok: false, reason: 'order' });
+  });
+
+  it('avoids repeating the same note twice in a row', () => {
+    const random = seeded(9);
+    let prev = generateNextQuestion(single, null, random);
+    let repeats = 0;
+    for (let i = 0; i < 500; i++) {
+      const q = generateNextQuestion(single, prev, random);
+      if (midi(q.notes[0]) === midi(prev.notes[0])) repeats++;
+      prev = q;
+    }
+    expect(repeats).toBeLessThan(5);
+  });
+
+  it('defaults to two notes', () => {
+    const q = generateNextQuestion({ low: n('C4'), high: n('C5'), intervals: ['M3'], direction: 'up' }, null, seeded(2));
+    expect(q.notes).toHaveLength(2);
+  });
+});
+
 describe('answer checking', () => {
-  const q = { first: n('F#4'), second: n('A4'), interval: getInterval('m3'), direction: 'up' as const };
+  const q = { notes: [n('F#4'), n('A4')], interval: getInterval('m3'), direction: 'up' as const };
 
   it('accepts exact answers', () => {
-    expect(checkAnswer(q, n('F#4'), n('A4'))).toEqual({ first: 'exact', second: 'exact', correct: true });
+    expect(checkAnswer(q, [n('F#4'), n('A4')])).toEqual({ verdicts: ['exact', 'exact'], correct: true });
   });
 
   it('accepts enharmonic spellings', () => {
-    expect(checkAnswer(q, n('Gb4'), n('A4'))).toEqual({ first: 'enharmonic', second: 'exact', correct: true });
+    expect(checkAnswer(q, [n('Gb4'), n('A4')])).toEqual({ verdicts: ['enharmonic', 'exact'], correct: true });
   });
 
   it('rejects wrong notes and octaves', () => {
-    expect(checkAnswer(q, n('F4'), n('A4')).correct).toBe(false);
-    expect(checkAnswer(q, n('F#4'), n('A5')).second).toBe('wrong');
-    expect(checkAnswer(q, null, n('A4')).first).toBe('wrong');
+    expect(checkAnswer(q, [n('F4'), n('A4')]).correct).toBe(false);
+    expect(checkAnswer(q, [n('F#4'), n('A5')]).verdicts[1]).toBe('wrong');
+    expect(checkAnswer(q, [null, n('A4')]).verdicts[0]).toBe('wrong');
+  });
+
+  it('checks one-note questions', () => {
+    const single = { notes: [n('C5')], interval: null, direction: null };
+    expect(checkAnswer(single, [n('C5')])).toEqual({ verdicts: ['exact'], correct: true });
+    expect(checkAnswer(single, [n('B#4')])).toEqual({ verdicts: ['enharmonic'], correct: true });
+    expect(checkAnswer(single, [n('C4')]).correct).toBe(false);
+    expect(checkAnswer(single, [null]).correct).toBe(false);
   });
 });
 

@@ -13,6 +13,9 @@ Decisions:
 - Reference A: option `nearestReference` (default on): nearest A to the first
   note, tie (tritone) -> the A above; off -> always A4 = 440 Hz.
 - Settings are saved to localStorage on every change.
+- Game modes: setting `noteCount` 1 or 2 (default 2). A `Question` holds
+  `notes: Note[]`; `interval`/`direction` are null for one-note questions.
+  The staff and NotePicker take 1 or 2 columns.
 - No sound when placing a note in answer mode (on purpose).
 - One direction setting for all intervals, also in custom mode.
 - PWA: hand-written `public/sw.js` (no plugin), relative paths so it works

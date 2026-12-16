@@ -70,6 +70,7 @@ section .hint { min-height: 0; margin-bottom: 8px; }
 .row { display: flex; gap: 6px; flex-wrap: wrap; }
 .row button { flex: 1 1 auto; }
 .listen { display: grid; grid-template-columns: 1fr 1.35fr 1fr 1fr 1fr; gap: 6px; }
+.listen.listen-1 { grid-template-columns: 1fr 1fr 1fr; }
 .listen button { font-weight: 600; padding: 4px 2px; min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; font-size: 0.95rem; white-space: nowrap; }
 .listen .play-icon { font-size: 0.7rem; color: var(--accent); margin-bottom: 2px; }
 .hint { margin: 0; color: var(--muted); font-size: 0.95rem; min-height: 2.4em; }
@@ -95,6 +96,7 @@ section .hint { min-height: 0; margin-bottom: 8px; }
 .staff .ghost-label { font-size: 20px; font-weight: 700; fill: var(--accent); paint-order: stroke; stroke: var(--card); stroke-width: 4px; }
 
 .acc-bar { display: grid; grid-template-columns: 1fr 1fr 52px 52px 52px; gap: 6px; }
+.acc-bar.slots-1 { grid-template-columns: 1fr 60px 60px 60px; }
 .acc-bar[hidden] { display: none; }
 .acc-bar .acc { font-size: 1.6rem; padding: 0; line-height: 1; }
 .acc-bar .slot { padding: 2px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; white-space: nowrap; }
